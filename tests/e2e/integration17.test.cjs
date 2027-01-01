@@ -75,6 +75,15 @@ test('desktop options, EF2, custom URI and a sandboxed floating window survive r
   await page.locator('#add-dialog').waitFor();
   assert.equal(await page.inputValue('#url'),'https://example.org/action');
   await page.click('#close-dialog');
+  if (process.platform==='darwin' && executablePath && process.env.GITHUB_ACTIONS==='true') {
+    const bundle=path.dirname(path.dirname(path.dirname(executablePath)));
+    require('node:child_process').execFileSync('/usr/bin/open', ['-a',bundle,
+      'flowdm://add?url=https%3A%2F%2Fexample.org%2Fmac-event'],{timeout:12000});
+    await page.locator('#add-dialog').waitFor();
+    assert.equal(await page.inputValue('#url'),'https://example.org/mac-event');
+    await page.click('#close-dialog');
+    assert.deepEqual(await page.evaluate(async()=>(await window.flow.list()).data),[]);
+  }
   await page.getByRole('button',{name:'Add link',exact:true}).waitFor();
   const second=app.windows().find(win=>win!==page) || await app.waitForEvent('window',{timeout:7000});
   await second.click('button');

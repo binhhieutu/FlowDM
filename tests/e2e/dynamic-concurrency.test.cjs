@@ -116,7 +116,13 @@ test('actual desktop resizes 1→4→1, resumes committed ranges after relaunch 
   }
   assert.ok((await task(desktop.page, added.id)).downloadedBytes > initial.downloadedBytes);
   await desktop.page.locator(`[data-task="${added.id}"]`).getByRole('button', { name: 'Tạm dừng', exact: true }).click();
-  const paused = await until(async () => { const value = await task(desktop.page, added.id); return value?.status === 'paused' ? value : false; }, 'paused');
+  // Pause is requested before abort handlers finish flushing accepted chunks.
+  // Check the persisted boundary only after every stream actually stops.
+  const paused = await until(async () => {
+    const value = await task(desktop.page, added.id);
+    return value?.status === 'paused' && value.activeConnections === 0 &&
+      network.active.get('/interactive.mp4') === 0 ? value : false;
+  }, 'paused and all HTTP streams closed', 5000);
   assert.equal(paused.connections, 1); assert.equal(paused.activeConnections, 0);
   noCommittedReplay(network.logs.slice(beforeFour), spansOne); noCommittedReplay(network.logs.slice(beforeOne), committed(snapshotFour));
   const resumeLog = network.logs.length; const pausedSpans = committed(paused);

@@ -77,7 +77,9 @@ test('desktop persists global/site limits and applies a custom category to new j
   assert.equal(await next.locator('[data-category-name]').inputValue(), 'Bài giảng');
   await next.locator('#settings-close').click();
   const added = await next.evaluate(() => window.flow.add({ url: 'https://school.example/file.pdf', startAt: Date.now() + 86400000 }));
-  assert.equal(added.ok, true); assert.equal(added.data.path, path.join(root, 'school', 'file.pdf'));
+  assert.equal(added.ok, true);
+  // macOS exposes the same temporary directory via /var and /private/var.
+  assert.equal(added.data.path, path.join(await fs.realpath(root), 'school', 'file.pdf'));
   await next.locator('#settings-button').click(); await next.locator('[data-settings-tab="category"]').click();
   await next.locator('[data-remove-category]').click(); await next.locator('[data-settings-tab="general"]').click();
   await next.locator('[data-remove-site]').click(); await next.locator('#settings-save').click();
