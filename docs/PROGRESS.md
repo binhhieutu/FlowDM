@@ -1,5 +1,9 @@
 # FlowDM execution ledger
 
+## 2027-01-01 · FlowDM 0.17
+
+Đã triển khai và kiểm tra các phần của [bảy nhóm chức năng](IDM_PARITY.md). [Báo cáo 0.17](VERIFICATION_V17.md) tách kết quả trên Windows, WSL2, GitHub Actions và máy cá nhân. [Hướng dẫn macOS](MACOS.md) mô tả cách dựng thử trên Mac mini M4 và tạo dự án Safari. Nhánh `feat/flowdm-0.17` chỉ công bố mã nguồn và bằng chứng kiểm tra. Chưa phát hành gói cài đặt.
+
 ## 2027-01-01 · FlowDM 0.16
 
 Bổ sung thư viện chọn nhiều, thuộc tính và tải sau, giao diện tối, khay hệ thống, điều khiển tốc độ trực tiếp, hạn mức HTTP, quy tắc trình duyệt, nhập và quét theo lịch, bản đọc ngoại tuyến, duyệt FTP, đồng bộ phiên bản, thoát khi xong và kiểm tra phát hành. Có gói NSIS theo tài khoản. Đã thêm kiểm thử cho lỗi mở nhanh cửa sổ nhập hàng loạt và cửa sổ mất phản hồi trước khi đếm ngược. Xem [đối chiếu tính năng](IDM_PARITY.md) và [kết quả kiểm thử](VERIFICATION_V16.md).

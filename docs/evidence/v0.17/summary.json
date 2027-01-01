@@ -1,0 +1,305 @@
+{
+  "version": "0.17.0",
+  "testCommit": "b0d5eb0c3ac7922850cdb4653e81395f03dd1c95",
+  "workflow": "https://github.com/binhhieutu/FlowDM/actions/runs/53137574510",
+  "windows": {
+    "unitIntegration": {
+      "pass": 626,
+      "fail": 0,
+      "skipped": 6
+    },
+    "coveragePct": {
+      "lines": 95.39,
+      "branches": 86.68,
+      "functions": 91.97
+    },
+    "packagedE2E": {
+      "pass": 55,
+      "fail": 0,
+      "skipped": 9
+    },
+    "http": {
+      "pausedBytes": 114688,
+      "restoredBytes": 114688,
+      "bytes": 3145728,
+      "sha256": "4a065d22701f149ef05b24704a22d1163f511b87cdefac3b3cc8daee6f3f2215",
+      "noCommittedPrefixReplay": true
+    },
+    "media": [
+      {
+        "mediaType": "hls",
+        "pausedBytes": 15416,
+        "restoredBytes": 15416,
+        "reusedResources": 1,
+        "firstResourceRequests": 1,
+        "bytes": 47188,
+        "sha256": "8fd49049fe73583d0e179541f59b57090178a412cd8676250cabbcb6f0bfbc4e",
+        "wholeFileDecoded": true
+      },
+      {
+        "mediaType": "dash",
+        "pausedBytes": 9722,
+        "restoredBytes": 9722,
+        "reusedResources": 2,
+        "firstResourceRequests": 1,
+        "bytes": 41899,
+        "sha256": "47486d3f87501c7cc371156ee296cfb3094e28768ef4ac413bc187003923717b",
+        "wholeFileDecoded": true
+      }
+    ],
+    "chromiumRebind": [
+      {
+        "kind": "direct",
+        "pausedBytes": 81920,
+        "restoredBytes": 81920,
+        "bytes": 2097152,
+        "sha256": "411e416f231a38296893d772490a30eaf07fcb6026a714934db87e95a30544db",
+        "wholeFileDecoded": true,
+        "completedDataNotRequestedAgain": true
+      },
+      {
+        "kind": "hls",
+        "pausedBytes": 15416,
+        "restoredBytes": 15416,
+        "bytes": 47188,
+        "sha256": "8fd49049fe73583d0e179541f59b57090178a412cd8676250cabbcb6f0bfbc4e",
+        "wholeFileDecoded": true,
+        "completedDataNotRequestedAgain": true
+      }
+    ],
+    "firefoxRebind": [
+      {
+        "type": "direct",
+        "pausedBytes": 81920,
+        "restoredBytes": 81920,
+        "bytes": 2097152,
+        "sha256": "411e416f231a38296893d772490a30eaf07fcb6026a714934db87e95a30544db",
+        "wholeFileDecoded": true,
+        "committedReplay": false
+      },
+      {
+        "type": "hls",
+        "pausedBytes": 15416,
+        "restoredBytes": 15416,
+        "bytes": 47188,
+        "sha256": "8fd49049fe73583d0e179541f59b57090178a412cd8676250cabbcb6f0bfbc4e",
+        "wholeFileDecoded": true,
+        "committedReplay": false
+      }
+    ],
+    "dynamic": {
+      "transitions": [
+        1,
+        4,
+        1
+      ],
+      "pausedBytes": 385024,
+      "restoredBytes": 385024,
+      "peakServerConnections": 4,
+      "committedReplay": false,
+      "wholeFileDecoded": true
+    },
+    "youtubeLive": {
+      "direct": {
+        "at": "2027-01-01T12:07:01.099Z",
+        "appVersion": "0.17.0",
+        "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+        "packaged": true,
+        "connections": 4,
+        "bytes": 635506,
+        "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+        "duration": 19.063583,
+        "streams": [
+          {
+            "type": "video",
+            "codec": "h264",
+            "width": 320,
+            "height": 240
+          },
+          {
+            "type": "audio",
+            "codec": "aac"
+          }
+        ],
+        "wholeFileDecoded": true,
+        "quotaBytes": 674384
+      },
+      "connect": {
+        "at": "2027-01-01T12:07:20.310Z",
+        "appVersion": "0.17.0",
+        "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+        "packaged": true,
+        "connections": 4,
+        "bytes": 635506,
+        "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+        "duration": 19.063583,
+        "streams": [
+          {
+            "type": "video",
+            "codec": "h264",
+            "width": 320,
+            "height": 240
+          },
+          {
+            "type": "audio",
+            "codec": "aac"
+          }
+        ],
+        "wholeFileDecoded": true,
+        "quotaBytes": 674384,
+        "proxyMode": "http",
+        "authenticated": true,
+        "tunnels": 7,
+        "youtube": 1,
+        "cdn": 6
+      },
+      "socks5": {
+        "at": "2027-01-01T12:07:38.645Z",
+        "appVersion": "0.17.0",
+        "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+        "packaged": true,
+        "connections": 4,
+        "bytes": 635506,
+        "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+        "duration": 19.063583,
+        "streams": [
+          {
+            "type": "video",
+            "codec": "h264",
+            "width": 320,
+            "height": 240
+          },
+          {
+            "type": "audio",
+            "codec": "aac"
+          }
+        ],
+        "wholeFileDecoded": true,
+        "quotaBytes": 674384,
+        "proxyMode": "socks5",
+        "authenticated": true,
+        "tunnels": 7,
+        "youtube": 1,
+        "cdn": 6
+      }
+    },
+    "upgrade": {
+      "oldVersion": "0.16.0",
+      "currentVersion": "0.17.0",
+      "oldPausedBytes": 73728,
+      "newPausedBytes": 155648,
+      "restoredBytes": 73728,
+      "finalBytes": 2097152,
+      "sha256": "b2b319a671a9a8f6cdbd7d47594f67859f5c8c83c51ea3edb672835cc4de7d6a",
+      "newProfilePreserved": true,
+      "incompatibleSchemaRefused": true
+    },
+    "portable": {
+      "status": "passed",
+      "bytes": 2097152,
+      "sha256": "4816e656d671014817b677c4efbc724e99be6b75b3c6ca7e806fa0c2ca07ceef",
+      "pauseRestartResume": true,
+      "mediaToolsVerified": true
+    }
+  },
+  "wsl": {
+    "platform": "linux",
+    "arch": "x64",
+    "release": "6.18.58.1-microsoft-standard-WSL2",
+    "wsl2": true,
+    "version": "0.17.0",
+    "status": "passed",
+    "asarSha256": "c3cec7092402abcdfc8ccad235e7f77ce03ce46578886673516d108bf2ab38a6",
+    "cases": [
+      {
+        "name": "integrity",
+        "status": "passed",
+        "pass": 0,
+        "skipped": 0
+      },
+      {
+        "name": "platform-unit",
+        "status": "passed",
+        "pass": 18,
+        "skipped": 0
+      },
+      {
+        "name": "sandbox",
+        "status": "passed",
+        "pass": 1,
+        "skipped": 0
+      },
+      {
+        "name": "http-resume",
+        "status": "passed",
+        "pass": 1,
+        "skipped": 0
+      },
+      {
+        "name": "media-resume",
+        "status": "passed",
+        "pass": 1,
+        "skipped": 1
+      },
+      {
+        "name": "browser-capture",
+        "status": "passed",
+        "pass": 1,
+        "skipped": 0
+      },
+      {
+        "name": "desktop-options",
+        "status": "passed",
+        "pass": 2,
+        "skipped": 0
+      },
+      {
+        "name": "transfers",
+        "status": "passed",
+        "pass": 5,
+        "skipped": 0
+      }
+    ],
+    "additional": {
+      "pass": 8,
+      "fail": 0,
+      "skipped": 1
+    }
+  },
+  "macOS": [
+    {
+      "job": 164547804796,
+      "chip": "Apple M1 (Virtual)",
+      "macOS": "15.8.3",
+      "arch": "arm64",
+      "node": "v22.24.0",
+      "git": "b0d5eb0c3ac7922850cdb4653e81395f03dd1c95",
+      "signature": "ad-hoc",
+      "gatekeeper": "not accepted",
+      "assessmentExit": 3,
+      "codesignVerified": true,
+      "xcodeProject": true,
+      "scheme": "flowdm",
+      "nativeGroups": 8,
+      "pass": 29,
+      "skipped": 1
+    },
+    {
+      "job": 164547804740,
+      "chip": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+      "macOS": "15.8.3",
+      "arch": "x64",
+      "node": "v22.24.0",
+      "git": "b0d5eb0c3ac7922850cdb4653e81395f03dd1c95",
+      "signature": "ad-hoc",
+      "gatekeeper": "not accepted",
+      "assessmentExit": 3,
+      "codesignVerified": true,
+      "xcodeProject": true,
+      "scheme": "flowdm",
+      "nativeGroups": 8,
+      "pass": 29,
+      "skipped": 1
+    }
+  ]
+}

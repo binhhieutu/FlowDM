@@ -1,4 +1,8 @@
-# FlowDM 0.13.0 — kiểm thử nền tảng
+# Kiểm thử nền tảng
+
+Xem [kết quả 0.17](VERIFICATION_V17.md) và [cách kiểm tra trên máy Mac](MACOS.md) cho phiên bản hiện tại.
+
+## Báo cáo lịch sử 0.13.0
 
 Ngày 2026-10-26, Asia/Saigon; baseline `5e00ab6`. Task 9 hoàn tất phần Linux x64 trên Ubuntu 24.04 / WSL2 / WSLg. macOS chưa có host và chưa kiểm thử. WSL2 không thay bằng chứng desktop Linux độc lập hoặc macOS. [Checklist](superpowers/plans/2026-10-25-flowdm-roadmap-checklist.md), [summary](evidence/v0.13/summary.json), [review](task9-platform-review.md).
 

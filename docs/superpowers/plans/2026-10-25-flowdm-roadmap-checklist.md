@@ -1,6 +1,19 @@
 # FlowDM — Implementation Plan & Checklist sau 0.5.0
 
-## Cập nhật 01/01/2027 · 0.16
+## Cập nhật 01/01/2027 · 0.17
+
+[Đối chiếu 7 nhóm](../../IDM_PARITY.md) · [Báo cáo thử nghiệm](../../VERIFICATION_V17.md) · [Thử trực tiếp trên Mac](../../MACOS.md)
+
+- [x] 1. Nhập URL EF2, gói màu JSON, cửa sổ nhận liên kết nổi, phím tắt và tiếng Anh thử nghiệm.
+- [x] 2. FTP active trực tiếp, FTP/FTPS passive qua proxy, TLS implicit, ghi thủ công luồng hình RTSP/TCP.
+- [x] 3. Hạn mức chung và riêng theo nhóm HTTP, FTP, HLS, DASH/YouTube. Kiểm tra gửi dữ liệu không có Content-Length và giới hạn bộ đệm.
+- [x] 4. Xem trước URL từ ứng dụng khác và tạo dự án Xcode cho Safari. Safari thật và phân phối cửa hàng còn mở.
+- [x] 5. Lưu trang ngoại tuyến có tài nguyên tĩnh cùng nguồn, CSS giới hạn và liên kết nội bộ. Chỉ lưu mã JS làm văn bản nếu được chọn.
+- [x] 6. NSIS máy sạch, FAT32 và exFAT trên đĩa ảo, kiểm tra cập nhật có chữ ký với khóa tạm.
+- [x] 7. Kiểm tra Ubuntu độc lập x64/ARM64 và macOS trên CI, gồm kiểm tra riêng trạng thái Gatekeeper.
+- [ ] Những phạm vi chưa có bằng chứng được liệt kê riêng trong bảng đối chiếu. Chưa có báo cáo của Mac mini M4 cá nhân, Safari thật, chữ ký phát hành hoặc bản cập nhật công khai.
+
+## Mốc 01/01/2027 · 0.16
 
 [Checklist tính năng so với IDM](../../IDM_PARITY.md) và [kết quả kiểm thử](../../VERIFICATION_V16.md) ghi phạm vi hiện tại. Những mốc phiên bản bên dưới phản ánh kết quả tại thời điểm thực hiện.
 
@@ -11,8 +24,8 @@
 - [x] Đồng bộ tệp theo phiên bản, duyệt FTP, thông báo và thoát sau khi kết thúc hàng đợi.
 - [x] Kiểm tra phiên bản GitHub tùy chọn, đóng gói Windows portable, NSIS và Linux x64.
 - [x] 8c đã thử YouTube công khai qua hai proxy cục bộ có xác thực, HTTP CONNECT và SOCKS5. SHA-256 khớp bản tải trực tiếp và giải mã trọn tệp.
-- [ ] 8e và 9 còn chờ ổ FAT/exFAT thật, Linux desktop độc lập và macOS.
-- [ ] Thử cài và gỡ NSIS trên máy sạch, ký số và kiểm tra bản cập nhật tự động. Xem các mục giao thức, xác thực và tích hợp còn mở trong bảng đối chiếu.
+- [x] Xem cập nhật Task 8e và 9 ở mốc 0.17.
+- [x] Đã thử cài và gỡ NSIS trên máy sạch ở mốc 0.17. Chữ ký phát hành vẫn để mở ở Task 10.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -196,23 +209,23 @@ Tách thành các deliverable nhỏ để không chặn toàn roadmap:
 
 - [x] 8c HTTP CONNECT/Basic và SOCKS5 USER/PASS/remoteDNS; HTTP/HLS/DASH/browser đi cùng gateway, không leak upstreamauth, không directfallback, restartguard đã test.
 - [x] 8c YouTube qua proxy đã đạt trong phạm vi video công khai thử ngày 01/01/2027. Kiểm tra các kết nối tới YouTube và CDN, SHA-256 và FFmpeg trên Windows đóng gói. Sự cố 401 của nguồn cũ vẫn được lưu ở báo cáo 0.12. NTLM/Kerberos là hạng mục riêng chưa triển khai.
-- [ ] 8e đã có đường di chuyển không ghi đè trên Windows và kiểm thử NTFS với loại ổ giả lập. Chờ kiểm thử trên ổ FAT32/exFAT thật.
+- [x] 8e đã thử ghi tệp và bảo toàn tệp trùng đích trên ổ ảo định dạng FAT32 và exFAT thật trong Windows CI. Kiểm tra thêm giới hạn tệp FAT32. Chưa xác minh thiết bị USB vật lý.
 
 ## Task 9 — Kiểm thử native Linux/macOS
 
 **Files:** tạo `tests/e2e/platform-smoke.test.cjs`, `docs/PLATFORM_VERIFICATION.md`; sửa `src/tools/media-tools.cjs`, `src/browser/registration.cjs`, `scripts/verify-package.cjs`, package build config nếu kết quả host test yêu cầu.
 
-- [x] RED/GREEN: unit cho tool lookup/permissions, paths có space/Unicode và matrix registration Linux/macOS. Quyền execute/launcher đã chạy thật trên Linux WSL2; macOS native còn ở mục chưa kiểm thử bên dưới.
+- [x] RED/GREEN: unit cho tool lookup/permissions, paths có space/Unicode và matrix registration Linux/macOS. Quyền execute/launcher đã chạy thật trên Linux WSL2; xem kết quả macOS mới ở mốc 0.17.
 - [x] Chạy Linux native (Ubuntu x64 trên WSL2/WSLg): mở GUI → HTTP/HLS/DASH → pause/đóng/mở/resume → SHA/decode; browser capture, native registration và cleanup bằng profile riêng. Kiểm tra sandbox không bị vô hiệu hóa để né lỗi.
-- [ ] Build/chạy macOS trên host macOS: x64 và arm64 có bằng chứng riêng; cùng flow như Linux, thêm Gatekeeper và quyền executable. Máy/runner chưa có thì ghi BLOCKED kèm điều kiện, không giả lập thành PASS.
+- [x] Dựng và chạy trực tiếp trên macOS 15.8.3 ở [Intel i7-8700B](https://github.com/binhhieutu/FlowDM/actions/runs/53137574510/job/164547804740) và [Apple M1 ảo](https://github.com/binhhieutu/FlowDM/actions/runs/53137574510/job/164547804796). Đã thử quyền chạy, mở URL, tải và mở lại, tích hợp Chromium và kiểm tra chữ ký. Gatekeeper từ chối cả hai bản ad-hoc. Điều kiện phát hành vẫn để mở.
 - [x] Kiểm tra thiếu yt-dlp/FFmpeg/aria2, pin/hash và hướng dẫn cài; đóng gói tools theo platform hoặc phát hiện PATH theo chính sách được công bố.
 - [x] Review rồi commit `test: verify native Linux download flows on WSL2`.
 
 **Kết quả 0.13:** [PLATFORM_VERIFICATION](../../PLATFORM_VERIFICATION.md), [review](../../task9-platform-review.md), [summary](../../evidence/v0.13/summary.json). Linux 473 pass/0 fail/2 Windows-only skip; 6 nhóm native gate đạt trên bản giải nén tar (4 GUI tests pass, 1 YouTube opt-in skip). HTTP giữ 114.688 byte qua mở lại, HLS/DASH reuse + SHA/full decode, Chromium capture và native registration restoration; sandbox bật. HTTPS Internet 502.941 byte đúng SHA. Windows 471 pass/0 fail/4 Unix-only skip, coverage 93.18/85.95/87.24, audit 0; portable HTTP/tools pass.
 
 - [x] Linux x64 trên WSL2: build và chạy lại chính gói tar sau giải nén, 71 payload files/68 runtime + 16 dependency files khớp.
-- [ ] macOS x64/arm64/Gatekeeper: **CHƯA KIỂM THỬ — không có host Mac**. Test đường dẫn/verifier giả lập không thay bằng chứng native.
-- [ ] Linux desktop độc lập ngoài WSL2 và Linux ARM64: chưa kiểm thử.
+- [ ] Gatekeeper chấp thuận bản phân phối và thử trên Mac mini M4 cá nhân. Mã nguồn có lệnh `npm run test:mac` xuất báo cáo CPU và kết quả kiểm tra chữ ký.
+- [x] Linux desktop độc lập ngoài WSL2 với Ubuntu 24.04, Xvfb, x64 và ARM64. Sandbox bật ở cả Electron lẫn Chromium.
 
 ## Task 10 — Cổng phát hành và cập nhật ứng dụng
 
@@ -233,7 +246,8 @@ Tách thành các deliverable nhỏ để không chặn toàn roadmap:
 - [x] Profile snapshot gồm partial/media cache, integrity/final marker, fresh restore và compatibility guard; 0.13→0.14→rollback thật trên Windows/WSL2.
 - [x] Gói source/extension allowlist, không vendor/state/cache/evidence/video; từng entry/byte được verify; SHA256SUMS cho đúng scope.
 - [ ] Public binary release: cần hoàn tất corresponding-source/build materials của media tools; lượt này chỉ nguồn/extension.
-- [ ] 0.16 đã dựng NSIS và có kiểm tra phiên bản. Chưa xác minh cài/gỡ trên máy sạch, chưa có updater tự động được ký.
+- [x] Đã xác minh cài, gỡ và so sánh ASAR trên Windows CI. Đã thử tải trước và xác thực gói cập nhật bằng khóa thử nghiệm bên ngoài, từ chối gói bị sửa và khôi phục bộ nhớ đệm.
+- [ ] Chưa có khóa phát hành chính thức, cập nhật thực tế hoặc quy trình cài đặt tự động đã ký.
 
 ## Checklist nghiệm thu dùng cho MỖI task
 

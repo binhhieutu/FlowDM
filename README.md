@@ -1,14 +1,16 @@
-# FlowDM 0.16
+# FlowDM 0.17
 
-[Đối chiếu tính năng với IDM](docs/IDM_PARITY.md) · [Kiểm thử bản 0.16](docs/VERIFICATION_V16.md) · [Sao lưu và nâng cấp](docs/RELEASE.md) · [Kho mã nguồn](https://github.com/binhhieutu/FlowDM)
+[Đối chiếu tính năng với IDM](docs/IDM_PARITY.md) · [Kiểm thử bản 0.17](docs/VERIFICATION_V17.md) · [Sao lưu và nâng cấp](docs/RELEASE.md) · [Kho mã nguồn](https://github.com/binhhieutu/FlowDM)
 
 FlowDM là ứng dụng quản lý tải xuống cho desktop. Có thư viện tệp, nhiều hàng đợi, lịch tải, tiện ích Chromium và Firefox, FTP/FTPS, HTTP(S), HLS/DASH và video YouTube công khai. Xem [giao diện đã duyệt](docs/VERIFICATION_V15.md) và [điều kiện phân phối công cụ media](docs/THIRD_PARTY_NOTICES.md).
 
 ## Dùng trên Windows
 
-Mở `dist/FlowDM 0.16.0.exe` để dùng bản portable. Bản NSIS theo tài khoản Windows nằm tại `dist/FlowDM Setup 0.16.0.exe`. Hai gói x64 cục bộ chưa ký. Đối chiếu `dist/FlowDM-0.16.0-SHA256SUMS.txt` trước khi dùng. Windows không cần cài Node.js để chạy gói có sẵn. Bản này kèm yt-dlp, FFmpeg và aria2 đã kiểm tra mã băm.
+Mở `dist/FlowDM 0.17.0.exe` để dùng bản portable. Bản NSIS theo tài khoản Windows nằm tại `dist/FlowDM Setup 0.17.0.exe`. Hai gói x64 cục bộ chưa ký. Đối chiếu `dist/FlowDM-0.17.0-SHA256SUMS.txt` trước khi dùng. Windows không cần cài Node.js để chạy gói có sẵn. Bản này kèm yt-dlp, FFmpeg và aria2 đã kiểm tra mã băm.
 
 Chọn **Thêm liên kết**, chọn thư mục, tên tệp và số kết nối, rồi tải ngay hoặc để sau. Nhấp phải một dòng để chỉnh thuộc tính, xem mã băm hoặc mở thư mục. Dùng Ctrl/Cmd và Shift để chọn nhiều dòng. Có thể kéo URL vào cửa sổ hoặc gọi `FlowDM.exe --add https://example.org/file.zip`. Tệp đã tải không tự chạy. Khi xuất TXT, mặc định bỏ liên kết có tham số truy vấn.
+
+Trong **Giao diện**, bật cửa sổ thả nổi hoặc phím Ctrl/Cmd+Shift+F9 để lấy URL từ ứng dụng khác. Các URL chờ duyệt, không tự tải. Có tiếng Anh thử nghiệm và tùy chọn nhập [gói màu JSON](assets/theme-ocean.json) tối đa 4 KiB. Chọn màu chính đậm và màu chọn sáng.
 
 Trong thư viện, có thể sắp xếp, đổi thứ tự hoặc độ rộng cột, chọn nút trên thanh công cụ và chuyển giao diện sáng, tối hoặc theo hệ thống. Khay hệ thống, thông báo và theo dõi clipboard cần được bật trong thiết lập.
 
@@ -18,7 +20,7 @@ Tải tệp trực tiếp nhiều kết nối và resume giữ byte cần server
 
 Nếu link hết hạn: **Tạm dừng → Cập nhật liên kết → dán link mới → Kiểm tra và cập nhật → Tiếp tục**. Tác vụ giữ ID, vị trí lưu và tiến độ qua mở lại app. Link mới phải cùng origin; HTTP cần strong ETag/kích thước/range phù hợp, HLS cần đúng manifest và resource identity, DASH cần đúng MPD và final origin/path, YouTube cần cùng video/format. Link CDN khác origin, manifest thay đổi hoặc credentials đã mất sẽ bị từ chối. Checkpoint DASH 0.5 thiếu thông tin resource base vẫn giữ bytes nhưng không thể resume/refresh an toàn trong 0.6; tạo tác vụ mới nếu không đủ bằng chứng. HTTP fallback của yt-dlp thiếu validator vẫn giữ guard từ chối nối, chưa có byte-resume cho mọi định dạng.
 
-Khi tải HTTP(S) trực tiếp, mở **Kết nối** → **Áp dụng tốc độ** để đổi KiB/s trong khi chạy. Số 0 bỏ giới hạn riêng, vẫn tuân theo giới hạn chung và hàng đợi. Trong **Thiết lập**, chọn số lượt đồng thời, quy tắc theo host, tốc độ tổng và hạn mức HTTP tính bằng MiB mỗi 1–168 giờ. Khi đạt hạn mức, tác vụ chờ kỳ tiếp theo. Mức này chỉ tính dữ liệu tệp tải qua bộ tải HTTP trực tiếp. Dùng **Tạo hàng đợi** để đặt thời gian theo thứ, múi giờ, tốc độ và số lượt tải. Giờ kết thúc sớm hơn giờ bắt đầu nghĩa là qua đêm.
+Khi tải HTTP(S) trực tiếp, mở **Kết nối** → **Áp dụng tốc độ** để đổi KiB/s trong khi chạy. Số 0 bỏ giới hạn riêng, vẫn tuân theo giới hạn chung và hàng đợi. Trong **Thiết lập**, chọn số lượt đồng thời, quy tắc theo host, tốc độ tổng và hạn mức dữ liệu tính bằng MiB mỗi 1–168 giờ. Khi đạt hạn mức, tác vụ chờ kỳ tiếp theo. Có mức chung và các mức riêng cho HTTP, FTP, HLS, DASH/YouTube. Bộ đếm tính dữ liệu tệp đã tiếp nhận. Khi bật hạn mức áp dụng cho DASH/YouTube, mỗi lượt tải lần lượt từng đoạn. Dùng **Tạo hàng đợi** để đặt thời gian theo thứ, múi giờ, tốc độ và số lượt tải. Giờ kết thúc sớm hơn giờ bắt đầu nghĩa là qua đêm.
 
 Lịch của hàng đợi chỉ tiếp tục các lượt còn chờ. Tác vụ do bạn tạm dừng sẽ chờ bạn cho chạy lại. Để lưu các phiên bản mới của tệp đã tải, chọn **Hàng đợi → Đồng bộ tệp định kỳ**. Chọn một URL HTTP(S) trực tiếp không có tham số hoặc chuyển hướng. Tối đa 32 lịch kiểm tra mỗi 5–10.080 phút. Máy chủ cần cung cấp kích thước và ETag mạnh hoặc Last-Modified hợp lệ. Tệp mới được lưu riêng. Các lịch cần máy và FlowDM đang chạy.
 
@@ -26,29 +28,35 @@ Sau khi hàng đợi hoàn tất thành công, có thể thông báo, thoát Flo
 
 ## Dùng trên Linux x64 / WSL2
 
-Giải nén `dist/flowdm-0.16.0.tar.gz` vào thư mục mới, cấp quyền chạy nếu cần và mở `./flowdm` trong phiên desktop của người dùng. Cài FFmpeg, yt-dlp và aria2 trên PATH để dùng các tính năng media tương ứng. [Hướng dẫn môi trường](docs/PLATFORM_VERIFICATION.md). Linux x64 được thử trên Ubuntu WSL2. Linux desktop độc lập và macOS chưa được kiểm thử.
+Giải nén `dist/flowdm-0.17.0.tar.gz` vào thư mục mới, cấp quyền chạy nếu cần và mở `./flowdm` trong phiên desktop của người dùng. Cài FFmpeg, yt-dlp và aria2 trên PATH để dùng các tính năng media tương ứng. [Hướng dẫn môi trường](docs/PLATFORM_VERIFICATION.md). Đã chạy GUI trên Ubuntu x64 và ARM64 qua GitHub Actions. Linux tar.gz nhận URL qua `./flowdm --add https://example.org/file.zip`.
+
+## Dùng trên macOS
+
+Dùng Node.js từ 22 đúng kiến trúc, FFmpeg, ffprobe, yt-dlp và aria2c. Trong bản sao riêng của kho mã, chạy `npm ci`, `npx playwright install chromium` rồi `npm run test:mac`. Xem [hướng dẫn Mac mini và Safari](docs/MACOS.md). Bản thử có chữ ký cục bộ ad-hoc, chưa có Developer ID hay notarization.
 
 ## Thiết lập tải xuống
 
 Có thể phân loại theo đuôi tệp, MIME và tên máy chủ. Thư mục chọn rõ ràng được ưu tiên. Nếu bật quét sau tải, cấu hình chương trình quét và tham số riêng. Khi quét lỗi, tệp được giữ ở nhóm cần xử lý và có thể quét lại. Mã trả về thành công của chương trình quét không bảo đảm tệp an toàn.
 
-Proxy HTTP/CONNECT Basic hoặc SOCKS5 USER/PASS với phân giải DNS từ xa. Dừng hoạt động trước khi đổi proxy. Sau khi thoát, nhập lại thông tin phiên hoặc chủ động cho phép kết nối trực tiếp. Bản 0.16 đã thử một video YouTube công khai qua HTTP CONNECT và SOCKS5 có xác thực trên máy thử. Hai tệp đều trùng SHA-256 với bản tải trực tiếp. Máy chủ khác vẫn có thể từ chối truy cập.
+Proxy HTTP/CONNECT Basic hoặc SOCKS5 USER/PASS với phân giải DNS từ xa. Dừng hoạt động trước khi đổi proxy. Sau khi thoát, nhập lại thông tin phiên hoặc chủ động cho phép kết nối trực tiếp. Bản 0.17 đã thử tải một video YouTube công khai khi bật hạn mức qua HTTP CONNECT và SOCKS5 có xác thực trên máy thử. Hai tệp đều trùng SHA-256 với bản tải trực tiếp. Máy chủ khác vẫn có thể từ chối truy cập.
 
-Trong hộp thêm URL, nhập FTP hoặc FTPS, điền tài khoản riêng rồi duyệt thư mục và chọn tệp. Hỗ trợ passive, FTPS explicit có kiểm tra chứng thư, mặc định cổng 21 và một kết nối dữ liệu. FTP thường truyền không mã hóa. Khả năng tiếp tục phụ thuộc REST, SIZE, MDTM và cùng tài khoản. Thông tin đăng nhập FTP, HTTP Basic và proxy chỉ giữ trong bộ nhớ.
+Trong hộp thêm URL, nhập FTP hoặc FTPS, điền tài khoản riêng rồi duyệt thư mục và chọn tệp. FTP/FTPS explicit mặc định cổng 21, `ftps+implicit://` mặc định cổng 990. Cả hai chế độ TLS đều kiểm tra chứng thư. Passive dùng trực tiếp hoặc qua HTTP CONNECT và SOCKS5. Active chỉ kết nối trực tiếp. FTP thường truyền không mã hóa. Khả năng tiếp tục phụ thuộc REST, SIZE, MDTM và cùng tài khoản. Thông tin đăng nhập FTP, HTTP Basic và proxy chỉ giữ trong bộ nhớ.
 
-FlowDM ưu tiên hard link để giữ tệp đích khỏi bị ghi đè. Trên Windows, khi ổ FAT/exFAT cục bộ thiếu hard link, ứng dụng có đường di chuyển cùng thư mục không thay thế tệp cũ. Đã thử bằng mô phỏng loại ổ và thao tác di chuyển thật trên NTFS. Chưa xác minh trên ổ FAT/exFAT thật.
+Chọn **Thêm liên kết → Ghi video RTSP…** cho nguồn RTSP/TCP công khai, không có tài khoản hoặc tham số. Bản thử ghi một luồng hình vào MKV trong 1–600 giây, tối đa 512 MiB, ngoài hàng đợi. Dừng ghi bằng nút hủy. Không ghi khi có proxy, giới hạn tốc độ tổng, hạn mức hoặc quét tự động.
+
+FlowDM ưu tiên hard link để giữ tệp đích khỏi bị ghi đè. Trên Windows, khi ổ FAT/exFAT cục bộ thiếu hard link, ứng dụng có đường di chuyển cùng thư mục không thay thế tệp cũ. Đã kiểm tra trên hai đĩa ảo mới định dạng FAT32 và exFAT trong Windows CI.
 
 ## Nhập hàng loạt và lấy link
 
-**Nhập link hàng loạt** nhận URL từng dòng, tệp UTF-8 TXT/LST/HTM/HTML hoặc mẫu có dấu `*` như `https://example.org/part*.zip` với dãy `003` đến `007`, bước `2`. Bấm **Xem trước**, lọc và chọn link, hàng đợi, nơi lưu rồi tạo lượt tải. Tối đa 1.000 URL và 512 KiB dữ liệu nhập. HTML không thực thi. Từ popup trình duyệt có thể đưa các link trên trang sang màn hình này để duyệt.
+**Nhập link hàng loạt** nhận URL từng dòng, tệp UTF-8 TXT/LST/HTM/HTML/EF2 hoặc mẫu có dấu `*` như `https://example.org/part*.zip` với dãy `003` đến `007`, bước `2`. Bấm **Xem trước**, lọc và chọn link, hàng đợi, nơi lưu rồi tạo lượt tải. Tối đa 1.000 URL và 512 KiB dữ liệu nhập. HTML không thực thi. Từ popup trình duyệt có thể đưa các link trên trang sang màn hình này để duyệt. EF2 chỉ nhập URL HTTP(S), bỏ qua tiêu đề riêng tư và từ chối POST.
 
-**Site Grabber** quét cùng nguồn, tối đa 2 cấp và 100 yêu cầu, có bộ lọc đuôi tệp và tùy chọn lấy link ảnh, video, âm thanh nhúng. **Dự án và lịch quét** lưu tối đa 16 dự án, chu kỳ 5–10.080 phút, nhập 0 để tắt. Link mới chờ chọn, không tự tải. Sau khi quét thủ công, dùng **Lưu bản đọc…** để lưu HTML ngoại tuyến có mục lục và liên kết nội bộ. Bản đọc giữ văn bản công khai, bỏ trang có query, dữ liệu riêng tư, biểu mẫu, ảnh và script.
+**Site Grabber** quét cùng nguồn, tối đa 2 cấp và 100 yêu cầu, có bộ lọc đuôi tệp và tùy chọn lấy link ảnh, video, âm thanh nhúng. **Dự án và lịch quét** lưu tối đa 16 dự án, chu kỳ 5–10.080 phút, nhập 0 để tắt. Link mới chờ chọn, không tự tải. Sau khi quét thủ công, dùng **Lưu bản đọc…** để lưu HTML ngoại tuyến có mục lục và liên kết nội bộ. Bản đọc giữ văn bản công khai, bỏ trang có query, dữ liệu riêng tư, biểu mẫu, ảnh và script. Dùng **Lưu trang web…** khi cần thêm ảnh, CSS đã lọc và liên kết giữa các trang đã thu thập. Có thể lưu JavaScript dưới dạng văn bản để đọc. Bản ngoại tuyến không chạy mã của trang.
 
 ## Kết nối trình duyệt
 
 Với Firefox, chọn **Mozilla Firefox**, xuất thư mục riêng rồi nạp `manifest.json` bằng **Load Temporary Add-on** tại `about:debugging#/runtime/this-firefox`. ID được điền sẵn; nhấn **Kết nối**. Addon unsigned nạp tạm phải nạp lại khi đóng Firefox. [Hướng dẫn trình duyệt](docs/BROWSER.md) mô tả các bước cho từng browser.
 
-**Nâng cấp 0.16** cần sao lưu dữ liệu khi đã đóng ứng dụng, xuất lại tiện ích, nạp lại và kết nối lại native host. Popup có quy tắc nhận hoặc bỏ qua theo đuôi tệp, tên máy chủ, kích thước tối thiểu và tạm dừng 5, 15 hoặc 60 phút. Dùng menu ngữ cảnh để tải ảnh.
+**Nâng cấp 0.17** cần sao lưu dữ liệu khi đã đóng ứng dụng, xuất lại tiện ích, nạp lại và kết nối lại native host. Popup có quy tắc nhận hoặc bỏ qua theo đuôi tệp, tên máy chủ, kích thước tối thiểu và tạm dừng 5, 15 hoặc 60 phút. Dùng menu ngữ cảnh để tải ảnh.
 
 **HTTP/HLS cần đăng nhập sau mở lại app:** tạm dừng tác vụ → **Kết nối lại từ trình duyệt** → mở trang đúng origin trong phiên đã đăng nhập → popup FlowDM bật quyền cho origin đó → **Tìm tác vụ cần kết nối lại** → **Kết nối lại** → về desktop nhấn **Tiếp tục**. Yêu cầu có hiệu lực 2 phút; headers/nonce chỉ nằm trong RAM. Giữ nguyên ID/byte/đoạn tải, không tự resume; nguồn thay đổi sẽ bị từ chối. Authenticated DASH/YouTube vẫn bị chặn bởi adapter.
 
@@ -83,7 +91,7 @@ Nếu đang dùng IDM, tắt tích hợp IDM cho trình duyệt dùng FlowDM đ�
 
 ## Sao lưu và cập nhật
 
-**Cập nhật ứng dụng** kiểm tra GitHub Releases theo yêu cầu hoặc hằng tuần nếu bật. Không tự tải hay cài bản mới. HTTP 404 có nghĩa là chưa tìm thấy bản phát hành trong lần kiểm tra. Khi cấu hình proxy, ứng dụng không tự chuyển sang đường trực tiếp để kiểm tra. Đóng ứng dụng trước khi [sao lưu và khôi phục](docs/RELEASE.md).
+**Cập nhật ứng dụng** kiểm tra GitHub Releases theo yêu cầu hoặc hằng tuần nếu bật. Bản 0.17 chưa có khóa phát hành, nên tùy chọn tải trước gói đã ký bị tắt. Ứng dụng không tự cài bản mới. HTTP 404 có nghĩa là chưa tìm thấy bản phát hành trong lần kiểm tra. Khi cấu hình proxy, ứng dụng không tự chuyển sang đường trực tiếp để kiểm tra. Đóng ứng dụng trước khi [sao lưu và khôi phục](docs/RELEASE.md).
 
 ## Chạy nguồn, build và kiểm thử
 
@@ -97,9 +105,9 @@ npm run test:coverage
 npm run test:e2e
 ```
 
-Đóng gói bằng `npm run dist:win`, `npm run dist:installer`, `npm run dist:linux` hoặc `npm run dist:mac`. Chạy kiểm thử native đúng hệ điều hành với sandbox được bật. Xem [phạm vi kiểm thử](docs/VERIFICATION_V16.md).
+Đóng gói bằng `npm run dist:win`, `npm run dist:installer`, `npm run dist:linux` hoặc `npm run dist:mac`. Chạy kiểm thử native đúng hệ điều hành với sandbox được bật. Xem [phạm vi kiểm thử](docs/VERIFICATION_V17.md).
 
-Source ZIP không kèm `vendor/media-tools`. Khi chuẩn bị bản Windows từ nguồn, dùng lệnh rõ ràng `node scripts/prepare-media-tools.cjs "C:\đường-dẫn\ffmpeg.exe"`; script chỉ chấp nhận FFmpeg 8.1 full build Gyan đúng hash và tải yt-dlp/aria2 đã ghim phiên bản/hash. Linux/macOS cần tự cài `yt-dlp`, `ffmpeg` và `aria2c` trên `PATH`; có thể dùng biến đường dẫn tuyệt đối `FLOWDM_YTDLP`, `FLOWDM_FFMPEG` và `FLOWDM_ARIA2C` khi chạy từ nguồn. Linux x64/WSL2 đã kiểm thử media với công cụ native, macOS chưa kiểm thử. CI đối chiếu hash đã ghim và sẽ từ chối binary khác; việc build archive trong CI không phải bằng chứng runtime native.
+Source ZIP không kèm `vendor/media-tools` hay tệp video thử nghiệm. Hãy dùng bản clone Git khi chạy các bài thử media hoặc `npm run test:mac`. Khi chuẩn bị bản Windows từ nguồn, dùng lệnh rõ ràng `node scripts/prepare-media-tools.cjs "C:\đường-dẫn\ffmpeg.exe"`; script chỉ chấp nhận FFmpeg 8.1 full build Gyan đúng hash và tải yt-dlp/aria2 đã ghim phiên bản/hash. Linux/macOS cần tự cài `yt-dlp`, `ffmpeg` và `aria2c` trên `PATH`; có thể dùng biến đường dẫn tuyệt đối `FLOWDM_YTDLP`, `FLOWDM_FFMPEG` và `FLOWDM_ARIA2C` khi chạy từ nguồn.
 
 E2E 0.12 đã chạy Windows với Chromium156, Firefox149.0.2 và Electron; HTTP/HLS có cookie phiên được kiểm tra qua pause/mở lại/rebind/resume. Firefox dùng ACK-before-cancel, Chromium giữ pause-before-ACK; khi ACK muộn vẫn có thể tạo lượt trùng. Các kiểm thử cũ dùng Chrome for Testing156 và Electron, kiểm tra tự bắt tải, tắt bắt tải, host vắng mặt, đăng nhập khi chưa/có consent, nút media chống click giả, byte tệp trực tiếp/HLS TS/fMP4 và giải mã bằng FFmpeg. Profile thử dùng bản Chromium được đổi tên để tránh hook IDM; IDM và profile thật của chủ máy không bị chỉnh sửa. Bản sao tiện ích thử được cấp sẵn API cookies tùy chọn để tránh hộp quyền tự động, còn consent theo origin của sản phẩm vẫn được kiểm tra bật/tắt.
 

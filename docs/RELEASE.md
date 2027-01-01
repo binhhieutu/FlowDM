@@ -1,10 +1,12 @@
 # Phát hành và cập nhật FlowDM
 
-## Phạm vi 0.16.0
+## Phạm vi 0.17.0
 
-Có bản portable Windows x64, bộ cài NSIS theo tài khoản Windows, gói Linux x64 tar.gz, mã nguồn và extension ZIP. Đây là các bản dựng cục bộ chưa ký. Không phát hành công khai binary kèm công cụ media trước khi hoàn tất [điều kiện bên thứ ba](THIRD_PARTY_NOTICES.md). Chưa thử cài và gỡ trên máy Windows sạch. Không nâng cấp bằng cách cài đè dữ liệu đang dùng. [Bảng phạm vi](IDM_PARITY.md) ghi riêng những môi trường và chức năng chưa có bằng chứng.
+Có bản portable Windows x64, bộ cài NSIS theo tài khoản Windows, gói Linux x64 tar.gz, mã nguồn và extension ZIP. Đây là các bản dựng cục bộ chưa ký. Không phát hành công khai binary kèm công cụ media trước khi hoàn tất [điều kiện bên thứ ba](THIRD_PARTY_NOTICES.md). CI Windows đã thử cài, đối chiếu ASAR và gỡ NSIS trên máy sạch. Không nâng cấp bằng cách cài đè dữ liệu đang dùng. [Bảng phạm vi](IDM_PARITY.md) ghi riêng những môi trường và chức năng chưa có bằng chứng.
 
-**Cập nhật ứng dụng** chỉ truy vấn GitHub Releases cho [binhhieutu/FlowDM](https://github.com/binhhieutu/FlowDM) khi người dùng yêu cầu hoặc chủ động bật kiểm tra hằng tuần. Không tải hay thực thi gói cập nhật. Khi trả về 404, giao diện thông báo chưa tìm thấy bản phát hành. Cấu hình proxy sẽ chặn truy vấn trực tiếp. Chưa có hạ tầng khóa ký và cập nhật tự động.
+**Cập nhật ứng dụng** truy vấn GitHub Releases của [binhhieutu/FlowDM](https://github.com/binhhieutu/FlowDM) khi được yêu cầu hoặc khi bật lịch hằng tuần. Bản dựng hiện có `assets/update-trust.json` với `publicKey` rỗng. Không có khóa tin cậy thì app chỉ kiểm tra phiên bản. Chặn kết nối trực tiếp khi có proxy. Không chạy trình cài đặt tự động.
+
+Để kiểm tra quy trình ký trên Windows hoặc Linux, người bảo trì phải quản lý khóa Ed25519 bên ngoài repo, đóng gói khóa công khai PEM trong `assets/update-trust.json` trước khi dựng và ký tệp có tên phân biệt hệ điều hành, kiến trúc. Ví dụ dùng `node scripts/sign-update.cjs win32 x64 0.18.0 /packages/flowdm-0.18.0-win32-x64.exe /secure/private.pem`. Tên Linux có dạng `flowdm-0.18.0-linux-arm64.tar.gz`. Công cụ tạo `update-<platform>-<arch>.json` cạnh tệp và từ chối ghi đè. Tính năng lưu gói chờ cài đòi hỏi người dùng chủ động bật, phiên bản mới hơn, chữ ký, SHA-256 và số byte đúng. Không lưu khóa bí mật trong thư mục dự án. Các ví dụ trên chỉ mô tả quy trình, chưa có gói công khai.
 
 ## Sao lưu dữ liệu tải khi nâng cấp
 
@@ -42,4 +44,4 @@ Bundle chỉ lấy file **đã được Git theo dõi/stage**, theo allowlist m�
 
 Mỗi entry ZIP được đối chiếu với nguồn; entry lạ, path traversal, trùng tên, byte khác hoặc dữ liệu mở rộng quá giới hạn bị từ chối trước ghi ra đĩa. `hash-release.cjs` xác minh hai ZIP rồi xuất SHA256SUMS cho gói cục bộ; checksum `source-SHA256SUMS` chỉ liệt kê source/extension ZIP dùng cho phát hành nguồn. Các checksum không thay thế chữ ký phát hành.
 
-CI chỉ có `workflow_dispatch`, quyền contents:read, không chạy khi push/PR và không upload binary media. Chưa chạy hosted CI trong lượt này; các kết quả công bố là chạy cục bộ Windows/WSL2. macOS/Gatekeeper vẫn chưa kiểm thử.
+Workflow `parity.yml` chạy kiểm thử khi đẩy mã vào nhánh `feat/flowdm-0.17`, bỏ qua thay đổi chỉ gồm tài liệu. Quyền GitHub chỉ đọc nội dung. CI chỉ giữ báo cáo JSON, không công bố ứng dụng, tệp cài đặt hoặc các công cụ media. Xem [báo cáo nền tảng](VERIFICATION_V17.md).
