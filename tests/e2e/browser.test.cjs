@@ -86,6 +86,12 @@ test('real Chromium extension auto capture, video/HLS, cookie consent and host-d
   }
   if (process.env.FLOWDM_TEST_PROXY === '1') proxyFixture = await createProxyFixture(t, { requireAuth: true });
   desktop = await openDesktop();
+  const info = await desktop.page.evaluate(async () => {
+    const reply = await window.flow.info();
+    return { available: reply.data?.bridgeAvailable === true,
+      code: /^(E[A-Z0-9_]+)\b/.exec(reply.data?.bridgeError || '')?.[1] || 'UNKNOWN' };
+  });
+  assert.equal(info.available, true, 'Desktop IPC unavailable (' + info.code + '), data directory bytes=' + Buffer.byteLength(stateDir));
   context = await chromium.launchPersistentContext(profile, { chromiumSandbox: true, channel: 'chromium', ...(process.env.FLOWDM_BROWSER_EXECUTABLE ? { executablePath: process.env.FLOWDM_BROWSER_EXECUTABLE } : {}), headless: true, acceptDownloads: true, downloadsPath: path.join(root, 'browser-files'), args: ['--enable-automation', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
   const browserSession = await context.browser().newBrowserCDPSession();
   const browserCommand = await browserSession.send('Browser.getBrowserCommandLine');
@@ -109,8 +115,20 @@ test('real Chromium extension auto capture, video/HLS, cookie consent and host-d
   const redact = text => String(text || '').replace(/https?:\/\/[^\s"<>]+/gi, '[URL]');
   popup.on('pageerror', error => popupExceptions.push(redact(error.message)));
   const probe = await popup.evaluate(() => new Promise(resolve => chrome.runtime.sendNativeMessage('local.flowdm.bridge', { schema: 1, request_id: 'probe', op: 'unsupported', payload: { url: 'https://example.com/' } }, response => resolve({ response, error: chrome.runtime.lastError?.message }))));
-  assert.equal(probe.response?.error, 'INVALID_REQUEST', JSON.stringify(probe));
-  t.diagnostic('Native messaging launches the generated host successfully');
+  assert.equal(probe.response?.error, 'INVALID_REQUEST', 'Native host did not reject the unsupported operation');
+  // Invalid messages stop at the host. A read-only request also traverses
+  // the authenticated desktop socket without adding a download or a cookie.
+  const connected = await popup.evaluate(origin => new Promise(resolve =>
+    chrome.runtime.sendNativeMessage('local.flowdm.bridge',
+      { schema:1, request_id:'ipc-probe', op:'credentialRequests', payload:{origin} }, response => {
+        const runtimeError = !!chrome.runtime.lastError;
+        resolve({
+          ok:response?.request_id === 'ipc-probe' && response.ok === true && Array.isArray(response.payload?.requests),
+          error:runtimeError ? 'RUNTIME_ERROR' : /^[A-Z_]{1,64}$/.test(response?.error) ? response.error : 'INVALID_REPLY'
+        });
+      })), origin);
+  assert.equal(connected.ok, true, 'Native host could not reach the desktop (' + connected.error + ')');
+  t.diagnostic('Native messaging and authenticated desktop IPC both replied');
   const page = await context.newPage(); await page.goto(origin);
   await worker.evaluate(() => {
     globalThis.flowTestCreated = []; globalThis.flowTestTrace = [];
@@ -137,7 +155,16 @@ test('real Chromium extension auto capture, video/HLS, cookie consent and host-d
   await popup.getByTestId('page-links-filter').fill('fallback.bin');
   await popup.getByTestId('page-links-list').locator('input').check();
   await popup.getByTestId('preview-page-links').click();
-  await desktop.page.locator('#batch-dialog').waitFor({ state: 'visible' });
+  try { await desktop.page.locator('#batch-dialog').waitFor({ state: 'visible' }); }
+  catch (error) {
+    const result = await worker.evaluate(() => {
+      const last = globalThis.flowTestNative?.findLast(item => item.op === 'previewBatch');
+      return { sent: !!last, accepted: last?.ok === true, runtimeError: !!last?.runtimeError,
+        code: /^[A-Z_]{1,64}$/.test(last?.error) ? last.error : null };
+    }).catch(() => ({ workerUnavailable:true }));
+    t.diagnostic('Preview handoff ' + JSON.stringify({ ...result, popupErrors:popupExceptions.length }));
+    throw error;
+  }
   assert.equal(await desktop.page.locator('#batch-text').inputValue(), origin + '/fallback.bin');
   assert.equal((await tasks()).length, 0);
   await desktop.page.locator('#batch-preview').click();

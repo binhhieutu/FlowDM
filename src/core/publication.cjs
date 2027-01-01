@@ -48,7 +48,8 @@ async function verifiedMove(source,target,size) {
   }
 }
 async function moveProbe(source,target,linkError,size) {
-  if (!MISSING_LINK.has(linkError.code)) throw linkError;
+  // Windows can map CreateHardLink on a FAT volume to EISDIR for a regular file.
+  if (!MISSING_LINK.has(linkError.code) && !(process.platform === 'win32' && linkError.code === 'EISDIR')) throw linkError;
   if (process.platform !== 'win32' || linkError.code === 'EXDEV') throw unsupported();
   // A permission error alone never enables the fallback. Require a local FAT
   // volume, where hard links are unavailable, and an actual successful move.

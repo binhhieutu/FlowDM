@@ -12,6 +12,15 @@ const {recoverPublished,hashFile}=require('../../src/core/storage.cjs');
 const onWindows = {skip:process.platform!=='win32'};
 const unsupported = {code:'UNSUPPORTED_DESTINATION_FILESYSTEM'};
 
+test('Windows FAT reports hard links as EISDIR but still requires a verified move',onWindows,async t=>{
+  const {partial,destination}=await fixture(t);
+  noLinks(t,'FAT32','EISDIR');
+  const decision=await preflightPublication(destination);
+  assert.equal(decision.method,'windows-move');
+  await publish(partial,destination,decision);
+  assert.equal(await fs.readFile(destination,'utf8'),'complete payload');
+});
+
 async function fixture(t, beforeCleanup) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'flowdm-win-move-'));
   t.after(async()=>{

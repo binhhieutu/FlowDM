@@ -81,7 +81,13 @@ jobs:
             sandbox="$(dirname "$FLOWDM_EXECUTABLE")/chrome-sandbox"
             sudo chown root:root "$sandbox"
             sudo chmod 4755 "$sandbox"
-            DEBUG=pw:browser xvfb-run -a node scripts/test-native.cjs --platform linux
+            browser_dir=$(dirname "$(node -p "require('playwright').chromium.executablePath()")")
+            helper="$browser_dir/chrome_sandbox"
+            if [ ! -f "$helper" ]; then helper="$browser_dir/chrome-sandbox"; fi
+            sudo chown root:root "$helper"
+            sudo chmod 4755 "$helper"
+            export CHROME_DEVEL_SANDBOX="$helper"
+            xvfb-run -a node scripts/test-native.cjs --platform linux
           else
             app="${FLOWDM_EXECUTABLE%/Contents/MacOS/FlowDM}"
             if spctl --assess --type execute --verbose "$app"; then

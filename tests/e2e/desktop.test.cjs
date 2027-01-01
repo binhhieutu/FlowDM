@@ -80,12 +80,21 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
   await page.locator('#connections').selectOption('1');
   await page.getByRole('button', { name: 'Bắt đầu tải', exact: true }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-task]')].some(row => row.textContent.includes('Đang tải')));
-  await page.waitForFunction(async () => (await window.flow.list()).data.some(task => task.status === 'downloading' && task.downloadedBytes >= 65536));
+  const { setTimeout: delay } = require('node:timers/promises');
+  const deadline = Date.now() + 15000;
+  let observed;
+  do {
+    await delay(40);
+    const list = await page.evaluate(() => window.flow.list());
+    observed = list.data.find(task => task.filename === 'tệp tải thử.bin' && task.status === 'downloading');
+  } while ((!observed || observed.downloadedBytes < 65536) && Date.now() < deadline);
+  assert.ok(observed?.downloadedBytes >= 65536, 'No committed bytes before pause');
   const row = page.locator('[data-task]').filter({ hasText: 'tệp tải thử.bin' });
   await row.getByRole('button', { name: 'Tạm dừng', exact: true }).click();
   await row.getByText('Tạm dừng', { exact: true }).waitFor();
   const paused = (await page.evaluate(() => window.flow.list())).data.find(task => task.filename === 'tệp tải thử.bin');
-  assert.ok(paused.downloadedBytes >= 65536 && paused.downloadedBytes < body.length, JSON.stringify({ status: paused.status, received: paused.downloadedBytes, total: body.length, segments: paused.segments }));
+  assert.equal(paused.id, observed.id);
+  assert.ok(paused.downloadedBytes >= observed.downloadedBytes && paused.downloadedBytes < body.length, JSON.stringify({ status: paused.status, received: paused.downloadedBytes, total: body.length, segments: paused.segments }));
   await fs.mkdir(path.resolve('test-results'), { recursive: true });
   await page.screenshot({ path: 'test-results/desktop-paused.png' });
   await saveCoverage(page);

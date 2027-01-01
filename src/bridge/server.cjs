@@ -11,7 +11,12 @@ async function createBridge({dataDir,onAdd,onPreviewBatch,onCredentialRequests,o
   await fs.mkdir(dataDir,{recursive:true,mode:0o700});
   const hash=crypto.createHash('sha256').update(`${os.userInfo().username}:${dataDir}`).digest('hex').slice(0,24);
   const secret=crypto.randomBytes(32).toString('hex');
-  const endpoint=process.platform==='win32'?`\\\\.\\pipe\\flowdm-${hash}-${crypto.randomBytes(8).toString('hex')}`:path.join(dataDir,`bridge-${crypto.randomBytes(8).toString('hex')}.sock`);
+  const preferred=process.platform==='win32'?`\\\\.\\pipe\\flowdm-${hash}-${crypto.randomBytes(8).toString('hex')}`:path.join(dataDir,`bridge-${crypto.randomBytes(8).toString('hex')}.sock`);
+  // Unix-domain socket names have a fixed byte limit. Long macOS TMPDIR
+  // and Unicode profile names can otherwise bind a truncated pathname.
+  const privateDir=process.platform!=='win32' && Buffer.byteLength(preferred)>103
+    ? await fs.mkdtemp('/tmp/flowdm-ipc-') : null;
+  const endpoint=privateDir ? path.join(privateDir,'bridge.sock') : preferred;
   const config={endpoint,secret};const configPath=path.join(dataDir,CONFIG_NAME);
   const sockets=new Set();const seen=new Map();const controllers=new Set();let closing=false;
   const callbacks={add:onAdd,previewBatch:onPreviewBatch,credentialRequests:onCredentialRequests,rebindCredentials:onRebindCredentials,commitCredentials:onCommitCredentials,cancelCredentials:onCancelCredentials};
@@ -76,15 +81,21 @@ async function createBridge({dataDir,onAdd,onPreviewBatch,onCredentialRequests,o
     socket.on('end',()=>{try{decoder.end();}catch{socket.destroy();}});
     socket.on('error',()=>{});socket.on('close',()=>sockets.delete(socket));
   });
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(endpoint,resolve);});
-  if(process.platform!=='win32')await fs.chmod(endpoint,0o600);
-  try {await fs.writeFile(configPath,JSON.stringify(config),{mode:0o600});await fs.chmod(configPath,0o600);}
-  catch(error){server.close();throw error;}
-  return {config,configPath,close:async()=>{
+  async function stop() {
     if(closing)return;closing=true;
     for(const controller of controllers)controller.abort();
     for(const socket of sockets)socket.destroy();
-    await new Promise(resolve=>server.close(resolve));
+    if(server.listening)await new Promise(resolve=>server.close(resolve));
+    if(privateDir)await fs.rmdir(privateDir);
+  }
+  try {
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(endpoint,resolve);});
+    if(process.platform!=='win32')await fs.chmod(endpoint,0o600);
+    await fs.writeFile(configPath,JSON.stringify(config),{mode:0o600});await fs.chmod(configPath,0o600);
+  } catch(error){await stop();throw error;}
+  return {config,configPath,close:async()=>{
+    if(closing)return;
+    await stop();
     try {const current=JSON.parse(await fs.readFile(configPath,'utf8'));if(current.secret===secret)await fs.unlink(configPath);}catch{}
   }};
 }
