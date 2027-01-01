@@ -78,7 +78,10 @@ jobs:
           fi
           export FLOWDM_EXECUTABLE=$(node -p "require('./scripts/native-target.cjs').nativeTarget(process.cwd(),process.platform,process.arch).executable")
           if [ "$platform" = linux ]; then
-            xvfb-run -a node scripts/test-native.cjs --platform linux
+            sandbox="$(dirname "$FLOWDM_EXECUTABLE")/chrome-sandbox"
+            sudo chown root:root "$sandbox"
+            sudo chmod 4755 "$sandbox"
+            DEBUG=pw:browser xvfb-run -a node scripts/test-native.cjs --platform linux
           else
             app="${FLOWDM_EXECUTABLE%/Contents/MacOS/FlowDM}"
             if spctl --assess --type execute --verbose "$app"; then

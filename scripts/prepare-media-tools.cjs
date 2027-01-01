@@ -25,7 +25,7 @@ async function verifiedBytes(file, expected) {
   const temporary = await fs.mkdtemp(path.join(root, 'aria2-prepare-'));
   try {
     const zip = path.join(temporary, 'aria2.zip'); await fs.writeFile(zip, archive);
-    await require('node:util').promisify(require('node:child_process').execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:FLOWDM_PREPARE_ZIP -DestinationPath $env:FLOWDM_PREPARE_OUT -ErrorAction Stop'], { windowsHide: true, env: { ...process.env, FLOWDM_PREPARE_ZIP: zip, FLOWDM_PREPARE_OUT: path.join(temporary, 'extracted') } });
+    await require('node:util').promisify(require('node:child_process').execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$ErrorActionPreference = "Stop"; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:FLOWDM_PREPARE_ZIP, $env:FLOWDM_PREPARE_OUT)'], { windowsHide: true, env: { ...process.env, FLOWDM_PREPARE_ZIP: zip, FLOWDM_PREPARE_OUT: path.join(temporary, 'extracted') } });
     const directory = path.join(temporary, 'extracted', 'aria2-1.37.0-win-64bit-build1');
     await fs.writeFile(path.join(root, aria.file), await verifiedBytes(path.join(directory, aria.file), aria));
     await fs.copyFile(path.join(directory, 'COPYING'), path.join(root, 'licenses/aria2-GPLv2.txt'));
