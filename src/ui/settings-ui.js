@@ -4,10 +4,113 @@
   const el = id => document.getElementById(id);
   let state; let epoch = 0; let suggestion = null; let ftpTask = null;
   async function invoke(method, ...args) { const result = await window.flow[method](...args); if (!result.ok) throw Error(result.error); return result.data; }
-  function error(value) { el('settings-error').textContent = value.message; el('settings-error').hidden = false; }
+  function error(value) {
+    const message = el('settings-error'); message.textContent = value.message; message.hidden = false;
+    if (value instanceof SyntaxError) window.desktopUI?.showSettingsTab('scan');
+    else if (/Phân loại tệp/.test(value.message)) window.desktopUI?.showSettingsTab('category');
+    else if (/máy chủ|Giới hạn tải|Tạm dừng tất cả|Hạn mức HTTP/.test(value.message)) window.desktopUI?.showSettingsTab('general');
+    message.scrollIntoView({ block: 'nearest' });
+  }
+  const create = (tag, text = '', className = '') => {
+    const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
+  };
+  const button = (text, handle) => {
+    const node = create('button', text, 'secondary'); node.type = 'button'; node.addEventListener('click', handle); return node;
+  };
+  let sequence = 0;
+  function field(grid, text, key, value, options = {}) {
+    const box = create('div'); const input = create('input'); const label = create('label', text);
+    input.id = options.id || 'rule-' + (++sequence); label.htmlFor = input.id;
+    input.setAttribute('data-' + key, ''); input.required = !options.optional; input.autocomplete = 'off';
+    if (options.max) {
+      input.type = 'number'; input.min = options.min ?? 1; input.max = options.max; input.step = 1;
+    } else input.maxLength = options.maxLength || 254;
+    input.value = value; if (options.example) input.placeholder = options.example;
+    box.append(label, input); grid.append(box); return input;
+  }
+  function addSite(rule = { host: '', connections: 2 }) {
+    const container = el('settings-site-rules');
+    if (container.childElementCount >= 128) return toast('Tối đa 128 quy tắc máy chủ.');
+    const row = create('div', '', 'form-grid');
+    const host = field(row, 'Tên máy chủ', 'limit-host', rule.host, { example: 'files.example.org' });
+    const count = field(row, 'Kết nối tối đa mỗi lượt', 'limit-connections', rule.connections, { max: 16 });
+    const group = create('div', '', 'folder-input');
+    const remove = button('Xóa', () => row.remove()); remove.setAttribute('data-remove-site', '');
+    remove.setAttribute('aria-label', 'Xóa quy tắc máy chủ'); count.replaceWith(group); group.append(count, remove);
+    container.append(row); if (!rule.host) host.focus();
+  }
+  function addCategory(rule = { name: '', extensions: [], host: '', directory: '' }) {
+    const container = el('settings-category-rules');
+    if (container.childElementCount >= 64) return toast('Tối đa 64 quy tắc phân loại.');
+    const row = create('div'); const grid = create('div', '', 'form-grid');
+    const name = field(grid, 'Tên nhóm', 'category-name', rule.name, { maxLength: 64, example: 'Bài giảng' });
+    field(grid, 'Đuôi tệp', 'category-extensions', rule.extensions.join(', '), { maxLength: 3400, example: 'pdf, docx' });
+    field(grid, 'Máy chủ (tùy chọn)', 'category-host', rule.host, { optional: true, example: 'school.example.org' });
+    const folder = field(grid, 'Thư mục lưu', 'category-directory', rule.directory, { maxLength: 32768 });
+    const group = create('div', '', 'folder-input');
+    const choose = button('Chọn…', async () => {
+      const request = epoch;
+      try {
+        const directory = await invoke('chooseDirectory');
+        if (directory && request === epoch && folder.isConnected && el('settings-dialog').open) folder.value = directory;
+      } catch (value) { if (request === epoch) error(value); }
+    });
+    choose.setAttribute('aria-label', 'Chọn thư mục cho nhóm'); folder.replaceWith(group); group.append(folder, choose);
+    const remove = button('Xóa quy tắc', () => row.remove()); remove.setAttribute('data-remove-category', '');
+    row.append(grid, remove); container.append(row); if (!rule.name) name.focus();
+  }
+  function installControls() {
+    const general = el('settings-duplicates').closest('section');
+    const counts = create('div', '', 'form-grid');
+    field(counts, 'Tổng lượt tải đồng thời', 'max-concurrent', 3, { max: 16, id: 'settings-max-concurrent' });
+    field(counts, 'Lượt đồng thời mỗi máy chủ', 'max-per-host', 3, { max: 16, id: 'settings-max-per-host' });
+    field(counts, 'Tổng tốc độ (KiB/s, 0 là không giới hạn)', 'total-speed', 0, { min: 0, max: 1024 ** 3, id: 'settings-total-speed' });
+    const sites = create('div'); sites.id = 'settings-site-rules';
+    const newSite = button('Thêm quy tắc máy chủ', () => addSite()); newSite.id = 'settings-add-site';
+    general.append(create('h3', 'Kết nối và tốc độ'), counts,
+      create('p', 'Tốc độ chia đều theo số lượt tối đa. Từng hàng đợi và tệp vẫn có thể giới hạn thấp hơn.', 'hint'),
+      create('p', 'Quy tắc áp dụng theo tên máy chủ gốc, bỏ qua cổng. Tạm dừng tất cả trước khi đổi tốc độ hoặc quy tắc.', 'hint'), sites, newSite);
+    const quota = create('div', '', 'form-grid');
+    field(quota, 'Hạn mức HTTP (MiB, 0 là tắt)', 'quota-mib', 0, { min: 0, max: 1048576, id: 'settings-quota-mib' });
+    field(quota, 'Chu kỳ (giờ)', 'quota-hours', 1, { max: 168, id: 'settings-quota-hours' });
+    const usage = create('p', '', 'hint'); usage.id = 'settings-quota-usage';
+    general.append(quota, usage, create('p', 'Chỉ tính dữ liệu tệp HTTP/HTTPS trực tiếp, không tính thăm dò, FTP hay video phân đoạn. Hết hạn mức, lượt tải chờ chu kỳ mới. Tệp không tải tiếp được cần vừa một chu kỳ.', 'hint'));
+    const categories = create('div'); categories.id = 'settings-category-rules';
+    const newCategory = button('Thêm quy tắc phân loại', () => addCategory()); newCategory.id = 'settings-add-category';
+    el('settings-category').closest('section').append(create('h3', 'Nhóm tùy chỉnh'),
+      create('p', 'Quy tắc có tên máy chủ được ưu tiên. Bỏ trống để dùng cho mọi trang. Tệp thực thi vẫn thuộc Programs.', 'hint'),
+      categories, newCategory);
+  }
+  function readLimits() {
+    return { maxConcurrent: Number(el('settings-max-concurrent').value), maxPerHost: Number(el('settings-max-per-host').value),
+      speedLimit: Number(el('settings-total-speed').value) * 1024,
+      sites: Array.from(el('settings-site-rules').children, row => ({
+        host: row.querySelector('[data-limit-host]').value.trim(), connections: Number(row.querySelector('[data-limit-connections]').value)
+      })) };
+  }
+  function readCategories() {
+    const rules = Array.from(el('settings-category-rules').children, row => ({
+      name: row.querySelector('[data-category-name]').value.trim(), host: row.querySelector('[data-category-host]').value.trim(),
+      extensions: row.querySelector('[data-category-extensions]').value.trim().split(/[\s,;]+/).map(item => item.replace(/^\./, '')),
+      directory: row.querySelector('[data-category-directory]').value.trim()
+    }));
+    return { enabled: el('settings-category').checked, root: el('settings-category-root').value.trim(), rules };
+  }
+  installControls();
   function setState(value) { state = value; window.downloadPreferences = value; render(); }
   function populate(value) {
     const settings = value.settings;
+    el('settings-max-concurrent').value = settings.limits.maxConcurrent;
+    el('settings-max-per-host').value = settings.limits.maxPerHost;
+    el('settings-total-speed').value = settings.limits.speedLimit / 1024;
+    el('settings-quota-mib').value = settings.quota.maxBytes / 1048576;
+    el('settings-quota-hours').value = settings.quota.hours;
+    el('settings-quota-usage').textContent = value.quota.maxBytes
+      ? 'Đã dùng ' + (value.quota.usedBytes / 1048576).toFixed(2) + ' MiB' +
+        (value.quota.resetAt ? ' · Đặt lại vào ' + new Date(value.quota.resetAt).toLocaleString('vi-VN') : ' · Bắt đầu từ lượt tải đầu tiên.')
+      : 'Hạn mức HTTP đang tắt.';
+    el('settings-site-rules').replaceChildren(); settings.limits.sites.forEach(addSite);
+    el('settings-category-rules').replaceChildren(); settings.categories.rules.forEach(addCategory);
     el('settings-category').checked = settings.categories.enabled; el('settings-category-root').value = settings.categories.root;
     el('settings-scan').checked = settings.scanner.enabled; el('settings-scanner').value = settings.scanner.executable || '';
     el('settings-scanner-args').value = JSON.stringify(settings.scanner.args); el('settings-scan-timeout').value = settings.scanner.timeoutMs / 1000;
@@ -28,7 +131,8 @@
     try {
       const executable = el('settings-scanner').value.trim();
       const settings = {
-        categories: { enabled: el('settings-category').checked, root: el('settings-category-root').value.trim() },
+        categories: readCategories(), limits: readLimits(),
+        quota: { maxBytes: Number(el('settings-quota-mib').value) * 1048576, hours: Number(el('settings-quota-hours').value) },
         scanner: { enabled: el('settings-scan').checked, executable: executable || null, args: JSON.parse(el('settings-scanner-args').value || '[]'), timeoutMs: Number(el('settings-scan-timeout').value) * 1000 },
         clipboard: { enabled: el('settings-clipboard').checked }, duplicateWarnings: el('settings-duplicates').checked
       };
@@ -64,7 +168,7 @@
       const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Cấp tài khoản FTP';
       button.addEventListener('click', event => { event.stopPropagation(); bindFtp(task); }); buttons.append(button);
     }
-    if (task.requiresProxy && !state?.proxy && ['paused', 'failed', 'queued'].includes(task.status)) {
+    if (!task.syncPin && task.requiresProxy && !state?.proxy && ['paused', 'failed', 'queued'].includes(task.status)) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Cho phép trực tiếp';
       button.addEventListener('click', async event => { event.stopPropagation(); try { await invoke('allowDirect', task.id); toast('Đã cho phép đường truyền trực tiếp. Nhấn Tiếp tục để tải.'); await refresh(); } catch (value) { toast(value.message); } }); buttons.append(button);
     }

@@ -1,0 +1,25 @@
+{
+  "at": "2027-01-01T10:45:49.229Z",
+  "platform": "win32",
+  "oldVersion": "0.15.0",
+  "currentVersion": "0.16.0",
+  "journalVersion": 8,
+  "oldPausedBytes": 90112,
+  "newPausedBytes": 172032,
+  "restoredBytes": 90112,
+  "finalBytes": 2097152,
+  "sha256": "b2b319a671a9a8f6cdbd7d47594f67859f5c8c83c51ea3edb672835cc4de7d6a",
+  "newProfilePreserved": true,
+  "incompatibleSchemaRefused": true,
+  "manualUpdateOnly": true,
+  "requestsAfterRollback": [
+    {
+      "start": 0,
+      "end": 0
+    },
+    {
+      "start": 90112,
+      "end": 2097151
+    }
+  ]
+}

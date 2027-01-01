@@ -1,6 +1,6 @@
 {
   "name": "flowdm",
-  "version": "0.14.0",
+  "version": "0.16.0",
   "description": "Cross-platform HTTP/HTTPS download manager",
   "main": "src/main.cjs",
   "private": true,
@@ -16,6 +16,7 @@
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.cjs",
     "pack:win": "electron-builder --win --x64 --dir --publish=never",
     "dist:win": "electron-builder --win portable --x64 --publish=never",
+    "dist:installer": "electron-builder --win nsis --x64 --publish=never",
     "dist:linux": "electron-builder --linux tar.gz --x64 --publish=never",
     "dist:mac": "electron-builder --mac zip --x64 --arm64 --publish=never",
     "test:native": "node scripts/test-native.cjs",
@@ -76,10 +77,19 @@
     },
     "portable": {
       "useZip": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": false
     }
   },
   "dependencies": {
-    "basic-ftp": "6.2.3"
+    "basic-ftp": "6.2.8"
   },
   "repository": {
     "type": "git",
@@ -88,5 +98,12 @@
   "homepage": "https://github.com/binhhieutu/FlowDM",
   "bugs": {
     "url": "https://github.com/binhhieutu/FlowDM/issues"
+  },
+  "overrides": {
+    "semver@7.7.x": "7.8.6",
+    "minimatch@9": "11.0.33",
+    "minimatch@10": "11.0.33",
+    "glob@13": "15.0.21",
+    "tar@7": "8.2.4"
   }
 }

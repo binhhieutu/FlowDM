@@ -66,4 +66,4 @@ function inputOptions(input, defaultDirectory) {
   const selection = input.selection === undefined ? undefined : validateSelection(input.selection);
   return { url, mediaType, filename: mediaFilename, directory, connections: isFtp ? 1 : integer(input.connections ?? 4, 1, 16, 'Connections'), speedLimit: integer(input.speedLimit ?? 0, 0, Number.MAX_SAFE_INTEGER, 'Speed limit'), startAt, headers, selection };
 }
-module.exports = { checkedUrl, checkedDownloadUrl, checkedHeaders, inputOptions, integer };
+module.exports = { checkedUrl, checkedDownloadUrl, checkedHeaders, inputOptions, integer, filenameFor };

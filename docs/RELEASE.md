@@ -1,17 +1,17 @@
 # Phát hành và cập nhật FlowDM
 
-## Phạm vi 0.14.0
+## Phạm vi 0.16.0
 
-Repository nguồn: https://github.com/binhhieutu/FlowDM. Phát hành nguồn/extension ZIP; các bản Windows portable và Linux x64 tar được build/test cục bộ. Chưa phát hành công khai các binary kèm công cụ media: xem [third-party gate](THIRD_PARTY_NOTICES.md). macOS và Linux desktop ngoài WSL2 chưa được xác minh. Không có installer/uninstaller; ứng dụng dùng dạng portable, không tự xóa dữ liệu tải khi bỏ binary.
+Có bản portable Windows x64, bộ cài NSIS theo tài khoản Windows, gói Linux x64 tar.gz, mã nguồn và extension ZIP. Đây là các bản dựng cục bộ chưa ký. Không phát hành công khai binary kèm công cụ media trước khi hoàn tất [điều kiện bên thứ ba](THIRD_PARTY_NOTICES.md). Chưa thử cài và gỡ trên máy Windows sạch. Không nâng cấp bằng cách cài đè dữ liệu đang dùng. [Bảng phạm vi](IDM_PARITY.md) ghi riêng những môi trường và chức năng chưa có bằng chứng.
 
-**Cập nhật ứng dụng** trong GUI cho biết phiên bản và mở trang GitHub cố định khi người dùng nhấn. Chưa có endpoint/khóa ký tin cậy nên không tự tải/cài, không báo một phiên bản mới khi chưa kiểm tra. Validator Ed25519 và kiểm tra hash/OS/architecture/downgrade mới được thử bằng fixture cho một updater tương lai; không có private signing key hay updater đang bật.
+**Cập nhật ứng dụng** chỉ truy vấn GitHub Releases cho [binhhieutu/FlowDM](https://github.com/binhhieutu/FlowDM) khi người dùng yêu cầu hoặc chủ động bật kiểm tra hằng tuần. Không tải hay thực thi gói cập nhật. Khi trả về 404, giao diện thông báo chưa tìm thấy bản phát hành. Cấu hình proxy sẽ chặn truy vấn trực tiếp. Chưa có hạ tầng khóa ký và cập nhật tự động.
 
 ## Sao lưu dữ liệu tải khi nâng cấp
 
-Đóng FlowDM trước khi dùng các lệnh sau. Nếu vừa crash, mở rồi đóng bình thường trước để dọn marker bridge. Cần Node.js >=22 khi chạy script từ nguồn. Dùng đường dẫn tuyệt đối và một thư mục đích mới; thư mục cha phải có sẵn.
+Đóng FlowDM trước khi sao lưu. Nếu vừa gặp lỗi, mở rồi đóng bình thường để dọn dấu phiên. Dùng Node.js 22 trở lên và đường dẫn tuyệt đối tới thư mục đích chưa tồn tại. Thư mục cha phải có sẵn. Thay số phiên bản bên dưới bằng bản thực tế đang dùng. Sau khi nâng cấp, xuất lại extension, nạp lại và kết nối lại native host.
 
 ```text
-node scripts/profile-backup.cjs create --data-dir ABS_STATE_DIR --output ABS_NEW_BACKUP --app-version 0.13.0
+node scripts/profile-backup.cjs create --data-dir ABS_STATE_DIR --output ABS_NEW_BACKUP --app-version 0.15.0
 node scripts/profile-backup.cjs restore --snapshot ABS_BACKUP --output ABS_NEW_STATE_DIR --max-schema 8
 ```
 
@@ -19,7 +19,7 @@ Snapshot sao chép toàn bộ **download-state directory**, gồm journal, prefe
 
 Khôi phục tạo **state directory mới**; không ghi đè profile hiện có hoặc file đã tải. Dùng `FLOWDM_DATA_DIR=ABS_NEW_STATE_DIR` để kiểm tra bản khôi phục trước khi chuyển sang dùng. Windows PowerShell: đặt `$env:FLOWDM_DATA_DIR='C:\...\restored-state'` rồi chạy binary; Linux shell: `FLOWDM_DATA_DIR=/.../restored-state ./flowdm`. Cần kết nối lại native host nếu đổi state directory; proxy/tài khoản FTP/phiên browser phải cấp lại theo chính sách RAM-only.
 
-Backup bị ngắt thiếu `complete.json` không dùng được. Restore bị ngắt giữ `.flowdm-restore-incomplete`; bản mới từ chối mở state đó. Không dùng một bản restore chưa hoàn tất với binary cũ. Không tự xóa các thư mục ngắt giữa chừng: nguồn và backup tốt vẫn được giữ. Chỉ quay về binary hỗ trợ schema của snapshot; 0.13/0.14 đọc schema 1–8, bản chỉ đọc schema 4 phải bị từ chối với snapshot schema 8. Đây là kiểm thử gián đoạn process, không bảo đảm mọi mất điện/hỏng đĩa.
+Snapshot thiếu `complete.json` hoặc thư mục còn `.flowdm-restore-incomplete` chưa sẵn sàng để mở. Giữ nguyên dữ liệu gốc. Khi quay lại phiên bản cũ, khôi phục **snapshot trước nâng cấp** sang thư mục mới và mở bằng đúng bản đã tạo snapshot. Dù có cùng schema v8, các thiết lập mới hoặc hành động thoát có thể không được bản cũ chấp nhận. Kiểm thử gián đoạn tiến trình không bao quát mọi trường hợp mất điện hoặc hỏng đĩa.
 
 ## Đóng gói và kiểm tra
 
@@ -28,6 +28,7 @@ npm ci
 npm run test:coverage
 npm audit
 npm run dist:win
+npm run dist:installer
 npm run dist:linux
 node scripts/verify-package.cjs
 npm run release:bundles

@@ -1,3 +1,4 @@
+const { openTaskMenu } = require('./helpers/task-menu.cjs');
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -65,11 +66,13 @@ test('real video GUI refreshes expired HTTP HLS DASH links and resumes after rel
     const added = await desktop.page.evaluate(async ({ url, kind }) => window.flow.add({ url, filename: `${kind}-refresh.mp4`, connections: 1 }), { url: oldUrl, kind });
     assert.equal(added.ok, true, added.error); const id = added.data.id;
     await until(async () => { const task = await snapshot(desktop.page, id); if (task.status === 'failed') throw Error(task.error); return task.downloadedBytes > 2048 && (kind === 'direct' || (task.media?.completedSegments || 0) >= (kind === 'dash' ? 2 : 1)); });
-    await desktop.page.locator(`[data-task="${id}"]`).getByRole('button', { name: 'Tạm dừng', exact: true }).click();
+    await openTaskMenu(desktop.page.locator(`[data-task="${id}"]`));
+  await desktop.page.locator(`[data-task="${id}"]`).getByRole('button', { name: 'Tạm dừng', exact: true }).click();
     const paused = await until(async () => { const task = await snapshot(desktop.page, id); return task.status === 'paused' ? task : false; });
     expired.add(kind); await desktop.app.close(); desktop = null; desktop = await launch(root);
     assert.equal((await snapshot(desktop.page, id)).downloadedBytes, paused.downloadedBytes);
     await desktop.page.locator(`[data-task="${id}"]`).click();
+    await openTaskMenu(desktop.page.locator(`[data-task="${id}"]`));
     await desktop.page.getByRole('button', { name: 'Cập nhật liên kết', exact: true }).click();
     await desktop.page.locator('#refresh-url').fill(`${newUrl}&changed=1`);
     await desktop.page.locator('#refresh-form').evaluate(form => form.requestSubmit());

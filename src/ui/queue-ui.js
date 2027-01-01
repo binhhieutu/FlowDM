@@ -17,6 +17,7 @@
   }
   function controls() {
     const queue = current();
+    window.desktopUI?.renderQueues(queues);
     byId('queue-edit').disabled = !queue; byId('queue-toggle').disabled = !queue;
     byId('queue-toggle').textContent = queue?.enabled ? 'Tạm dừng hàng đợi' : 'Tiếp tục hàng đợi';
     byId('queue-hint').textContent = queue ? `${queue.concurrency} lượt tối đa · ${queue.speedLimit ? `${Math.floor(queue.speedLimit / 1024)} KiB/s` : 'Không giới hạn tốc độ'}${queue.schedule ? ' · Có lịch' : ''}${queue.enabled ? '' : ' · Đã dừng'}${queue.error ? ' · ' + queue.error : ''}` : '';
@@ -70,14 +71,15 @@
         try { await invoke('reorderQueue', queue.id, ids); await refreshQueues(); } catch (error) { toast(error.message); }
       }); actions.append(button);
     }
-    row.querySelector('.file-copy').append(actions);
+    row.querySelector('.task-extra').append(actions);
   }
   function renderPower() {
     const pending = power?.status === 'countdown' ? power : power?.pending || power?.countdown;
-    byId('power-panel').hidden = !pending;
-    if (!pending) return;
+    const label = {sleep:'Ngủ',shutdown:'Tắt máy',quit:'Thoát FlowDM'}[pending?.action];
+    byId('power-panel').hidden = !label;
+    if (!label) return;
     const remaining = pending.remainingSeconds ?? Math.max(0, Math.ceil(((pending.deadline || pending.executeAt || 0) - Date.now()) / 1000));
-    byId('power-message').textContent = `${pending.queueName || 'Hàng đợi'} đã hoàn tất · ${pending.action === 'sleep' ? 'Ngủ' : 'Tắt máy'} sau ${remaining} giây`;
+    byId('power-message').textContent = `${pending.queueName || 'Hàng đợi'} đã hoàn tất · ${label} sau ${remaining} giây`;
   }
   window.queueUI = {
     filterTasks(list) {

@@ -1,3 +1,4 @@
+const { openTaskMenu } = require('./helpers/task-menu.cjs');
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -118,6 +119,7 @@ test('real Chromium rebinds rotated HTTP/HLS cookies after app restart and resum
     const restored = await task(added.id); assert.equal(restored.status, 'paused'); assert.equal(restored.downloadedBytes, paused.downloadedBytes); assert.equal(restored.connections, 1);
     const refused = await desktop.page.evaluate(id => window.flow.action(id, 'resume'), added.id); assert.equal(refused.ok, false, 'Restart should lose RAM credentials');
     const index = f.mark(kind + '-rebind');
+    await openTaskMenu(desktop.page.locator('[data-task="' + added.id + '"]'));
     await desktop.page.locator('[data-task="' + added.id + '"]').getByRole('button', { name: 'Kết nối lại từ trình duyệt', exact: true }).click();
     await popupForFixture(); assert.equal(await popup.getByTestId('find-credential-requests').isEnabled(), true);
     await page.bringToFront(); await popup.getByTestId('find-credential-requests').click();

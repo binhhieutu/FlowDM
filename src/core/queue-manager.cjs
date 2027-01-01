@@ -10,6 +10,12 @@ class QueueCoordinator {
     this.manager = manager; this.clock = clock; this.powerController = powerController;
     this.queues = new Map([['default', createDefaultQueue(manager.maxConcurrent)]]); this.blocked = 0;
     this.pendingCompletions = new Map(); this.pendingReceipts = new Map(); this.armedCompletion = null; this.powerEpoch = 0;
+    this.watchedInspections = new WeakSet();
+    powerController?.on?.('state', state => {
+      if (this.armedCompletion?.intentId === state.intentId && ['completed','cancelled','failed'].includes(state.status)) {
+        this.armedCompletion = null;
+      }
+    });
   }
   load(saved) {
     if (!saved) return [];
@@ -51,7 +57,11 @@ class QueueCoordinator {
     for (const queue of this.queues.values()) queue.taskIds = queue.taskIds.filter(taskId => taskId !== id);
   }
   evaluate() {
-    const tasks = [...this.manager.tasks.values()].filter(task => !this.manager.pendingAdds?.has(task.id)).map(task => ({ ...task, requiresHeadersMissing: (!!task.requiresHeaders && !this.manager.secrets?.has(task.id)) || (task.requiresProxy && !this.manager.proxy) || (task.requiresFtpCredentials && !this.manager.ftpSecrets?.has(task.id)) }));
+    const tasks = [...this.manager.tasks.values()].filter(task => !this.manager.pendingAdds?.has(task.id)).map(task => ({
+      ...task, quotaBlocked: (task.status === 'queued' || task.queueHold) && this.manager.httpQuota?.blocked(task),
+      requiresHeadersMissing: (!!task.requiresHeaders && !this.manager.secrets?.has(task.id)) ||
+        (task.requiresProxy && !this.manager.proxy) || (task.requiresFtpCredentials && !this.manager.ftpSecrets?.has(task.id))
+    }));
     return evaluateQueues({ queues: this.snapshot(), tasks, now: this.clock(), maxConcurrent: this.manager.maxConcurrent, maxPerHost: this.manager.maxPerHost });
   }
   async transaction(operation) {
@@ -136,9 +146,25 @@ class QueueCoordinator {
   }
   completionKey(queue) { return createHash('sha256').update(JSON.stringify([queue.onComplete, [...queue.taskIds].sort()])).digest('hex'); }
   allCompleted(queue) { return queue.taskIds.length > 0 && queue.taskIds.every(id => this.manager.tasks.get(id)?.status === 'completed' && !['pending', 'running', 'failed'].includes(this.manager.tasks.get(id)?.postScan?.status) && !this.manager.running.has(id)); }
-  appIdle() { return this.manager.running.size === 0 && !this.manager.scanOperations?.size && [...this.manager.tasks.values()].every(task => ['completed', 'canceled'].includes(task.status) && !['pending', 'running', 'failed'].includes(task.postScan?.status)); }
+  appIdle() {
+    const manager = this.manager;
+    return !manager.closed && !manager.configuring && !manager.pendingAdds?.size && !manager.running.size &&
+      !manager.scanOperations?.size && !manager.mediaCatalog?.operations.size &&
+      [...manager.tasks.values()].every(task => ['completed', 'canceled'].includes(task.status) && !['pending', 'running', 'failed'].includes(task.postScan?.status));
+  }
+  watchInspections() {
+    // An inspection can finish without producing another task completion.
+    // Wait for the catalog's own cleanup, then re-evaluate current intents only.
+    for (const job of this.manager.mediaCatalog?.operations || []) {
+      if (this.watchedInspections.has(job)) continue;
+      this.watchedInspections.add(job);
+      const finished = () => queueMicrotask(() => this.flushCompletions());
+      job.then(finished, finished);
+    }
+  }
   flushCompletions() {
-    if (!this.appIdle() || this.armedCompletion) return;
+    if (!this.pendingCompletions.size || this.manager.closed || this.armedCompletion) return;
+    if (!this.appIdle()) { this.watchInspections(); return; }
     for (const intent of this.pendingCompletions.values()) {
       const queue = this.queues.get(intent.queueId);
       if (!queue?.enabled || queue.onComplete !== intent.action || queue.lastCompletionKey !== intent.intentId || this.completionKey(queue) !== intent.intentId || !this.allCompleted(queue)) continue;
@@ -166,7 +192,7 @@ class QueueCoordinator {
       if (epoch !== this.powerEpoch) return false;
       const intent = { intentId: key, queueId: queue.id, queueName: queue.name, action: queue.onComplete };
       if (queue.onComplete === 'notify' && !this.armedCompletion) this.powerController?.arm(intent);
-      else if (['sleep', 'shutdown'].includes(queue.onComplete)) this.pendingCompletions.set(key, intent);
+      else if (['quit', 'sleep', 'shutdown'].includes(queue.onComplete)) this.pendingCompletions.set(key, intent);
       this.flushCompletions();
       return true;
     } finally { this.blocked--; this.manager._notify?.(); }
@@ -175,7 +201,9 @@ class QueueCoordinator {
     const queue = this.queues.get(intent?.queueId);
     if (!queue || !queue.enabled || queue.onComplete !== intent.action || queue.lastCompletionKey !== intent.intentId || this.completionKey(queue) !== intent.intentId || !this.allCompleted(queue)) return false;
     if (intent.action !== 'notify' && !this.appIdle()) return false;
-    await this.manager._persist(); return true;
+    const epoch = this.powerEpoch;
+    await this.manager._persist();
+    return !this.manager.closed && epoch === this.powerEpoch && (intent.action === 'notify' || this.appIdle());
   }
 }
 module.exports = { QueueCoordinator };

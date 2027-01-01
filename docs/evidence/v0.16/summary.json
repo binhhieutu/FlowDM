@@ -1,0 +1,519 @@
+{
+  "version": "0.16.0",
+  "generatedAt": "2027-01-01T10:50:42.254Z",
+  "windowsCore": {
+    "tests": 572,
+    "pass": 566,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 6
+  },
+  "linuxCore": {
+    "tests": 572,
+    "pass": 562,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 10
+  },
+  "coverage": {
+    "lines": {
+      "total": 9264,
+      "covered": 8790,
+      "skipped": 0,
+      "pct": 94.88
+    },
+    "statements": {
+      "total": 9264,
+      "covered": 8790,
+      "skipped": 0,
+      "pct": 94.88
+    },
+    "functions": {
+      "total": 1029,
+      "covered": 933,
+      "skipped": 0,
+      "pct": 90.67
+    },
+    "branches": {
+      "total": 7840,
+      "covered": 6769,
+      "skipped": 0,
+      "pct": 86.33
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": 100
+    }
+  },
+  "windowsPackaged": {
+    "all": {
+      "tests": 58,
+      "pass": 49,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 9
+    },
+    "runs": [
+      {
+        "name": "first-ship",
+        "summary": {
+          "tests": 29,
+          "pass": 28,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 1
+        },
+        "results": [
+          "✔ desktop batch range, file import and filtered image grab use unchecked previews and selected real downloads",
+          "✔ batch preview creates only selected queue jobs and bounded Site Grabber cancels without losing downloads",
+          "✔ fast preview retains destination and queues when the dialog is still starting",
+          "✔ late preview response cannot replace newer staged text or a closed and reopened view",
+          "✔ late crawler start acknowledgment is cancelled after a newer browser preview",
+          "▶ stale directory picker results and errors cannot change a newer staged batch",
+          "✔ success",
+          "✔ error",
+          "✔ stale directory picker results and errors cannot change a newer staged batch",
+          "✔ stale queue refresh cannot replace newer staged batch queue options or selection",
+          "✔ unpacked extension saves filters and keeps excluded real HTTP downloads entirely in Chromium",
+          "✔ real Chromium extension auto capture, video/HLS, cookie consent and host-down fallback",
+          "✔ desktop connection selector causes real parallel HLS/DASH requests and identical playable outputs",
+          "✔ owned Electron process crash preserves committed HTTP ranges and resumes exact bytes after relaunch",
+          "✔ real Chromium rebinds rotated HTTP/HLS cookies after app restart and resumes exact retained data",
+          "▶ approved desktop shell preserves selection, native commands, settings drafts and compact dialogs",
+          "✔ native menu opens the real add dialog",
+          "✔ dense rows have typed icons and selection commands cannot target hidden tasks",
+          "✔ settings sections retain drafts and expose invalid hidden fields",
+          "✔ SVG clicks disable the browser button during an asynchronous operation",
+          "✔ bulk import and Site Grabber share selection and destination controls",
+          "✔ native dialog footer cancel discards session proxy drafts",
+          "✔ approved desktop shell preserves selection, native commands, settings drafts and compact dialogs",
+          "✔ desktop downloads exact bytes, pause/resume, persists, rejects invalid URLs and keeps isolation",
+          "✔ actual desktop resizes 1→4→1, resumes committed ranges after relaunch and redistributes a slow range",
+          "﹣ public HTTP video supports live 1→4→1 and app relaunch with exact bytes # SKIP",
+          "✔ native menu opens file sync, checks a real HTTP file, edits and removes a persisted schedule",
+          "✔ real Firefox captures authenticated HTTP/HLS, rebinds after app restart and restores native registration",
+          "✔ desktop FTP browse checks credentials, chooses one Unicode file and downloads exact bytes",
+          "✔ a due Grabber project runs after a real app restart and stages one unchecked link without fetching it",
+          "✔ library management, transfer properties, link export, drag and drop, themes and restart"
+        ]
+      },
+      {
+        "name": "second-ship",
+        "summary": {
+          "tests": 29,
+          "pass": 21,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 8
+        },
+        "results": [
+          "✔ actual HLS and DASH GUI changes 1→4→1, preserves native fragments and selection across relaunch",
+          "﹣ public YouTube GUI changes native connections 1→4→1 and reuses exact selection after relaunch # SKIP",
+          "﹣ real public YouTube downloads through desktop and contains playable video and audio # SKIP",
+          "✔ HLS and DASH GUI pause, close/relaunch, reuse fragments and decode complete video",
+          "﹣ public YouTube GUI pause and app relaunch continue saved video and fully decode # SKIP",
+          "✔ actual DASH catalog GUI selects 4K video and audio-only, validates formats and fully decodes outputs",
+          "﹣ public YouTube GUI selects video, audio-only and available embedded subtitles with real full decoding # SKIP",
+          "﹣ public playlist preview GUI validates bounded entries and selection without batch downloading # SKIP",
+          "﹣ public playlist batch submit GUI creates one selected job and preserves it across app restart # SKIP",
+          "✔ desktop manual Site Grabber saves an offline book and local navigation works with no network or file overwrite",
+          "﹣ native desktop platform, media executables and sandbox remain enabled # SKIP",
+          "✔ owned app crash during post-download scan preserves completed file and requires explicit verified rescan",
+          "✔ queue controls create, edit and persist a scheduled queue in real Electron",
+          "✔ quit FlowDM after a queue completes is opt-in, clearly labeled, cancelable and not replayed on restart",
+          "✔ real queue ordering, movement, HTTP/HLS integrity, rate budget and safe power countdown",
+          "▶ redesigned workspace preserves focus, explains empty results and fits desktop sizes",
+          "✔ empty library explains the next action",
+          "✔ keyboard row selection survives asynchronous updates",
+          "✔ search and status filters have distinct recoverable empty states",
+          "✔ inspector adapts and dialogs remain reachable at minimum size",
+          "✔ redesigned workspace preserves focus, explains empty results and fits desktop sizes",
+          "✔ desktop release check is opt-in, blocked under proxy, weekly after restart and leaves downloads empty",
+          "✔ public GitHub release API returns a stable version or no published release in the real desktop",
+          "✔ real desktop categories scanner duplicate and opt-in clipboard workflows",
+          "✔ real desktop FTP credentials stay in RAM and rebind after restart without replay",
+          "✔ real video GUI refreshes expired HTTP HLS DASH links and resumes after relaunch without repeating committed data",
+          "﹣ public YouTube refresh validates the same video and resumes retained fragments after app relaunch # SKIP",
+          "✔ desktop persists global/site limits and applies a custom category to new jobs",
+          "✔ native tray close and second instance with --add restore a single window without auto downloading",
+          "✔ real previous binary upgrades paused data, manual updates stay fixed, snapshot rollback resumes exact bytes"
+        ]
+      }
+    ],
+    "previousPass": {
+      "tests": 58,
+      "pass": 47,
+      "fail": 1,
+      "cancelled": 1,
+      "skipped": 9
+    },
+    "resolution": "One late-preview test used a wall clock race, now released explicitly. Crash recovery timed out in a concurrent run with Electron ERR_OUT_OF_RANGE. Passed three isolated reruns and the repeated first group. Root cause of the TCP error remains unconfirmed."
+  },
+  "crashRecovery": {
+    "at": "2027-01-01T10:43:05.907Z",
+    "version": "0.16.0",
+    "packaged": true,
+    "termination": "owned main process SIGKILL/TerminateProcess; not power loss",
+    "committedBytes": 73728,
+    "restoredBytes": 73728,
+    "bytes": 2097152,
+    "sha256": "191f563f00a00b426a6c17acc5fc33b7e043da5cf4ea691c075fab6883b4de2b",
+    "committedReplay": false,
+    "isolatedRetests": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "windowsPortable": {
+    "status": "passed",
+    "artifact": "FlowDM 0.16.0.exe",
+    "bytes": 2097152,
+    "sha256": "0236a973ba6bbe316cf8ed6950643a67f562983cf32f9a2f010e0b447a22218b",
+    "pauseRestartResume": true,
+    "mediaToolsVerified": true,
+    "youtube": null,
+    "at": "2027-01-01T10:37:49.067Z"
+  },
+  "linux": {
+    "native": {
+      "at": "2027-01-01T10:38:57.565Z",
+      "version": "0.16.0",
+      "platform": "linux",
+      "arch": "x64",
+      "release": "6.18.58.1-microsoft-standard-WSL2",
+      "wsl2": true,
+      "status": "passed",
+      "cases": [
+        {
+          "name": "integrity",
+          "exitCode": 0,
+          "signal": null,
+          "elapsedMs": 393,
+          "pass": 0,
+          "skipped": 0,
+          "status": "passed"
+        },
+        {
+          "name": "platform-unit",
+          "exitCode": 0,
+          "signal": null,
+          "elapsedMs": 1143,
+          "pass": 15,
+          "skipped": 0,
+          "status": "passed"
+        },
+        {
+          "name": "sandbox",
+          "exitCode": 0,
+          "signal": null,
+          "elapsedMs": 3513,
+          "pass": 1,
+          "skipped": 0,
+          "status": "passed"
+        },
+        {
+          "name": "http-resume",
+          "exitCode": 0,
+          "signal": null,
+          "elapsedMs": 6777,
+          "pass": 1,
+          "skipped": 0,
+          "status": "passed"
+        },
+        {
+          "name": "media-resume",
+          "exitCode": 0,
+          "signal": null,
+          "elapsedMs": 18167,
+          "pass": 1,
+          "skipped": 1,
+          "status": "passed"
+        },
+        {
+          "name": "browser-capture",
+          "exitCode": 0,
+          "signal": null,
+          "elapsedMs": 24270,
+          "pass": 1,
+          "skipped": 0,
+          "status": "passed"
+        }
+      ],
+      "package": [
+        {
+          "platform": "linux-unpacked",
+          "filesVerified": 97,
+          "ftpDependency": {
+            "version": "6.2.8",
+            "filesVerified": 17,
+            "license": "MIT"
+          },
+          "asarSha256": "27661f0b2bc35d178bf3ff20564ae18257d294e93234f0cc6dc6b41f07691de1"
+        }
+      ],
+      "finishedAt": "2027-01-01T10:39:51.833Z",
+      "executableSha256": "b36c3ce9b423098a7854f4912f730b0654b41ae183818f887b8f1cd0a90725eb",
+      "asarSha256": "27661f0b2bc35d178bf3ff20564ae18257d294e93234f0cc6dc6b41f07691de1"
+    },
+    "additional": {
+      "tests": 10,
+      "pass": 9,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "features": [
+      "ok 1 - desktop batch range, file import and filtered image grab use unchecked previews and selected real downloads",
+      "ok 2 - unpacked extension saves filters and keeps excluded real HTTP downloads entirely in Chromium",
+      "ok 3 - native menu opens file sync, checks a real HTTP file, edits and removes a persisted schedule",
+      "ok 4 - desktop FTP browse checks credentials, chooses one Unicode file and downloads exact bytes",
+      "ok 5 - a due Grabber project runs after a real app restart and stages one unchecked link without fetching it",
+      "ok 6 - library management, transfer properties, link export, drag and drop, themes and restart",
+      "ok 7 - desktop manual Site Grabber saves an offline book and local navigation works with no network or file overwrite",
+      "ok 8 - desktop release check is opt-in, blocked under proxy, weekly after restart and leaves downloads empty",
+      "ok 9 - public GitHub release API returns a stable version or no published release in the real desktop # SKIP",
+      "ok 10 - desktop persists global/site limits and applies a custom category to new jobs"
+    ]
+  },
+  "publicYoutube": [
+    {
+      "at": "2027-01-01T10:35:41.451Z",
+      "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "appVersion": "0.16.0",
+      "packaged": true,
+      "connections": 4,
+      "downloadMilliseconds": 19433,
+      "bytes": 635506,
+      "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+      "duration": 19.063583,
+      "streams": [
+        {
+          "type": "video",
+          "codec": "h264",
+          "width": 320,
+          "height": 240
+        },
+        {
+          "type": "audio",
+          "codec": "aac"
+        }
+      ],
+      "decodedBeginningAndEnd": true,
+      "wholeFileDecoded": true
+    },
+    {
+      "at": "2027-01-01T10:48:41.805Z",
+      "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "appVersion": "0.16.0",
+      "packaged": true,
+      "connections": 4,
+      "downloadMilliseconds": 15153,
+      "bytes": 635506,
+      "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+      "duration": 19.063583,
+      "streams": [
+        {
+          "type": "video",
+          "codec": "h264",
+          "width": 320,
+          "height": 240
+        },
+        {
+          "type": "audio",
+          "codec": "aac"
+        }
+      ],
+      "decodedBeginningAndEnd": true,
+      "wholeFileDecoded": true,
+      "proxyMode": "http",
+      "authenticated": true,
+      "tunnels": 8,
+      "youtube": 1,
+      "cdn": 7
+    },
+    {
+      "at": "2027-01-01T10:48:25.051Z",
+      "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "appVersion": "0.16.0",
+      "packaged": true,
+      "connections": 4,
+      "downloadMilliseconds": 15180,
+      "bytes": 635506,
+      "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+      "duration": 19.063583,
+      "streams": [
+        {
+          "type": "video",
+          "codec": "h264",
+          "width": 320,
+          "height": 240
+        },
+        {
+          "type": "audio",
+          "codec": "aac"
+        }
+      ],
+      "decodedBeginningAndEnd": true,
+      "wholeFileDecoded": true,
+      "proxyMode": "socks5",
+      "authenticated": true,
+      "tunnels": 8,
+      "youtube": 1,
+      "cdn": 7
+    }
+  ],
+  "localTransfer": {
+    "elapsedMs": 18410,
+    "bytes": 1048576,
+    "initialKiBps": 1,
+    "afterKiBps": 0,
+    "requests": 2,
+    "verified": true
+  },
+  "localMedia": [
+    {
+      "mediaType": "hls",
+      "transitions": [
+        1,
+        4,
+        1
+      ],
+      "peakServerConnections": 4,
+      "pausedBytes": 109604,
+      "restoredBytes": 109604,
+      "restoredConnections": 1,
+      "durableResources": [
+        {
+          "route": "/live/hls/segment00.ts",
+          "count": 1
+        },
+        {
+          "route": "/live/hls/segment01.ts",
+          "count": 1
+        }
+      ],
+      "bytes": 224472,
+      "sha256": "6a9e41ab4d4eb32883e12a163dda84e5dc2639cef5c81ce1b100f0b41fb28ea8",
+      "referenceSha256": "6a9e41ab4d4eb32883e12a163dda84e5dc2639cef5c81ce1b100f0b41fb28ea8",
+      "duration": 6.021333,
+      "wholeFileDecoded": true
+    },
+    {
+      "mediaType": "dash",
+      "transitions": [
+        1,
+        4,
+        1
+      ],
+      "peakServerConnections": 4,
+      "pausedBytes": 12834,
+      "restoredBytes": 12834,
+      "restoredConnections": 1,
+      "selection": {
+        "mode": "video",
+        "videoFormatId": "0",
+        "audioFormatId": "1",
+        "subtitleIds": []
+      },
+      "durableResources": [
+        {
+          "route": "/live/dash/init-stream0.m4s",
+          "count": 1
+        },
+        {
+          "route": "/live/dash/chunk-stream0-00001.m4s",
+          "count": 1
+        }
+      ],
+      "bytes": 205020,
+      "sha256": "c88d42fffe773a09c8d834d436cd025aed8e16fbe792c4ae3b49a27e7c760da2",
+      "referenceSha256": "c88d42fffe773a09c8d834d436cd025aed8e16fbe792c4ae3b49a27e7c760da2",
+      "duration": 6,
+      "wholeFileDecoded": true
+    }
+  ],
+  "audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "asar": [
+    {
+      "platform": "win-unpacked",
+      "filesVerified": 97,
+      "ftpDependency": {
+        "version": "6.2.8",
+        "filesVerified": 17,
+        "license": "MIT"
+      },
+      "asarSha256": "27661f0b2bc35d178bf3ff20564ae18257d294e93234f0cc6dc6b41f07691de1"
+    },
+    {
+      "platform": "linux-unpacked",
+      "filesVerified": 97,
+      "ftpDependency": {
+        "version": "6.2.8",
+        "filesVerified": 17,
+        "license": "MIT"
+      },
+      "asarSha256": "27661f0b2bc35d178bf3ff20564ae18257d294e93234f0cc6dc6b41f07691de1"
+    }
+  ],
+  "installer": "NSIS payload verified separately using 7-Zip. No installation performed.",
+  "upgrade": {
+    "at": "2027-01-01T10:50:39.059Z",
+    "platform": "win32",
+    "oldVersion": "0.15.0",
+    "currentVersion": "0.16.0",
+    "journalVersion": 8,
+    "oldPausedBytes": 73728,
+    "newPausedBytes": 163840,
+    "restoredBytes": 73728,
+    "finalBytes": 2097152,
+    "sha256": "b2b319a671a9a8f6cdbd7d47594f67859f5c8c83c51ea3edb672835cc4de7d6a",
+    "newProfilePreserved": true,
+    "incompatibleSchemaRefused": true,
+    "manualUpdateOnly": true,
+    "requestsAfterRollback": [
+      {
+        "start": 0,
+        "end": 0
+      },
+      {
+        "start": 73728,
+        "end": 2097151
+      }
+    ]
+  },
+  "limits": [
+    "No macOS hardware",
+    "No standalone Linux desktop",
+    "No physical FAT32 or exFAT",
+    "No OS power operations",
+    "Unsigned local packages"
+  ]
+}

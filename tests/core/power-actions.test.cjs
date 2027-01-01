@@ -27,6 +27,19 @@ test('power waits a full monotonic minute and consumes each intent only once', a
   assert.equal(calls.length, 1);
 });
 
+test('quit only calls the application callback after a cancelable minute and never selects a power command',async t=>{
+  let quits=0;
+  const adapter=new SystemPowerAdapter({quit:()=>{quits++;},execFile:()=>assert.fail('must not spawn an OS command')});
+  const {controller,advance}=fixture(t,{adapter});
+  assert.equal(controller.arm(intent('quit-1','quit')).remainingSeconds,60);
+  advance(59999);await controller.tick();assert.equal(quits,0);
+  controller.cancel('user-cancelled');advance(1);await controller.tick();assert.equal(quits,0);
+  controller.arm(intent('quit-2','quit'));advance(60000);await Promise.all([controller.tick(),controller.tick()]);
+  assert.equal(quits,1);assert.equal(controller.snapshot().status,'completed');
+  assert.throws(()=>adapter.command('quit'));
+  await assert.rejects(new SystemPowerAdapter({execFile:()=>assert.fail('no command')}).perform('quit'),/unavailable/i);
+});
+
 test('new intent replaces the single countdown and snapshots are detached', async (t) => {
   const { controller, calls, advance } = fixture(t);
   const first = controller.arm(intent());

@@ -2,6 +2,33 @@
 <h1>FlowDM</h1>
 <label for="connections">Số kết nối tối đa mỗi lượt tải</label><select id="connections" data-testid="connections"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select><p>HLS/DASH tải nhiều đoạn; YouTube dùng nhiều dải byte khi server hỗ trợ. Số kết nối thực tế có thể thấp hơn lựa chọn.</p>
 <label><input type="checkbox" data-testid="auto-capture"> Tự bắt tải xuống HTTP(S)</label>
+<div class="capture-pause">
+  <select data-testid="capture-snooze" aria-label="Thời gian tạm dừng tự bắt">
+    <option value="5">5 phút</option><option value="15" selected>15 phút</option><option value="60">1 giờ</option>
+  </select>
+  <button type="button" data-testid="capture-pause" disabled>Tạm dừng tự bắt</button>
+</div>
+<p data-testid="capture-paused" role="status" hidden></p>
+<details data-testid="capture-filters">
+  <summary>Bộ lọc tự bắt</summary>
+  <p>Ngăn cách các mục bằng dấu cách hoặc dấu phẩy. Để trống để nhận mọi đuôi tệp. Danh sách bỏ qua được ưu tiên.</p>
+  <label for="capture-include">Chỉ bắt đuôi tệp</label>
+  <input id="capture-include" data-testid="capture-include" type="text" maxlength="4096" spellcheck="false" placeholder="zip mp4 tar.gz">
+  <label for="capture-exclude">Bỏ qua đuôi tệp</label>
+  <input id="capture-exclude" data-testid="capture-exclude" type="text" maxlength="4096" spellcheck="false" placeholder="jpg png pdf">
+  <label for="capture-min-size">Dung lượng tối thiểu (KiB)</label>
+  <input id="capture-min-size" data-testid="capture-min-size" type="number" min="0" max="1073741824" step="1" placeholder="0">
+  <p>Đặt 0 để nhận cả tệp chưa biết dung lượng.</p>
+  <label for="capture-sites">Bỏ qua tên miền</label>
+  <textarea id="capture-sites" data-testid="capture-sites" maxlength="4096" spellcheck="false" rows="2" placeholder="example.com *.example.com"></textarea>
+  <button class="link" type="button" data-testid="capture-add-site" disabled>Thêm trang hiện tại</button>
+  <p>*.example.com chỉ khớp tên miền con. Áp dụng cho máy chủ tệp và trang nguồn khi trình duyệt cung cấp. Bạn vẫn có thể chọn tải thủ công.</p>
+  <div class="capture-actions">
+    <button type="button" data-testid="capture-save" disabled>Lưu bộ lọc</button>
+    <button class="secondary" type="button" data-testid="capture-reset">Xóa các mục</button>
+  </div>
+</details>
+<p data-testid="capture-feedback" role="status"></p>
 <p>Trình duyệt chỉ hủy tải sau khi FlowDM xác nhận đã nhận. Khi cầu nối lỗi, trình duyệt tiếp tục tải.</p>
 <label for="credential-origin">Trang được cấp quyền đăng nhập</label><select id="credential-origin" data-testid="credential-origin" aria-label="Trang được cấp quyền đăng nhập"></select><label><input type="checkbox" data-testid="credentials"> Cho phép gửi thông tin đăng nhập cho tên miền đã chọn</label>
 <p data-testid="site-origin"></p><p class="privacy">Mặc định không gửi Cookie, Authorization, Referer hoặc User-Agent. Bật quyền theo từng trang nếu tệp yêu cầu đăng nhập. Không chia sẻ thông tin này với trang khác; không lưu vào lịch sử FlowDM.</p>

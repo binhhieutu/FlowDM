@@ -4,6 +4,74 @@
  const [tab]=await extensionAPI.tabs.query({active:true,currentWindow:true});
  const toOrigin=value=>{try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.origin:undefined;}catch{return undefined;}};
  const pageOrigin=toOrigin(tab?.url);let origin=pageOrigin;let settings;let credentialGeneration=0;
+ const site=pageOrigin&&!tab.incognito?new URL(pageOrigin).hostname.replace(/\.$/,''):'';
+ const filterKeys=['include','exclude','sites'];
+ let filterDraft=false,pendingRule=false,pauseTimer;
+ function writeFilterFields(value){
+  for(const key of filterKeys)find('capture-'+key).value=value?.[key]||'';
+  find('capture-min-size').value=String(value?.minKiB||0);
+ }
+ function pauseState(){
+  const paused=settings.snoozeUntil>Date.now();
+  const pause=find('capture-pause');
+  pause.textContent=paused?'Tiếp tục tự bắt':'Tạm dừng tự bắt';
+  pause.disabled=pendingRule||(!settings.autoCapture&&!paused);
+  find('capture-snooze').disabled=pendingRule||!settings.autoCapture||paused;
+  const label=find('capture-paused');
+  label.hidden=!paused;
+  if(pauseTimer)clearTimeout(pauseTimer);
+  if(paused){
+   const time=new Date(settings.snoozeUntil).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+   label.textContent='Tạm dừng đến '+time+'.';
+   pauseTimer=setTimeout(pauseState,Math.max(1,Math.min(3600000,settings.snoozeUntil-Date.now())));
+  }
+ }
+ function renderCaptureControls(){
+  pauseState();
+  if(!filterDraft)writeFilterFields(settings.captureRules);
+  const add=find('capture-add-site');
+  add.disabled=!site||pendingRule;
+  add.textContent=site?'Thêm '+site:'Trang này không có tên miền HTTP(S)';
+  find('capture-save').disabled=pendingRule;
+  find('capture-reset').disabled=pendingRule;
+  for(const key of [...filterKeys,'min-size'])find('capture-'+key).disabled=pendingRule;
+ }
+ function dirty(){
+  filterDraft=true;
+  find('capture-feedback').textContent='Chưa lưu thay đổi.';
+ }
+ for(const key of [...filterKeys,'min-size'])find('capture-'+key).oninput=dirty;
+ find('capture-reset').onclick=()=>{writeFilterFields();dirty();};
+ find('capture-add-site').onclick=()=>{
+  if(!site||pendingRule)return;
+  const field=find('capture-sites');
+  if(!field.value.toLowerCase().split(/[\s,;]+/).includes(site))field.value=[field.value.trim(),site].filter(Boolean).join(' ');
+  dirty();
+ };
+ async function saveCapture(message){
+  if(pendingRule||!settings)return;
+  pendingRule=true;renderCaptureControls();
+  const feedback=find('capture-feedback');feedback.textContent='Đang lưu…';
+  try{
+   const reply=await extensionAPI.runtime.sendMessage(message);
+   if(!reply?.ok){feedback.textContent=reply?.error||'Chưa lưu được thay đổi. Hãy thử lại.';return;}
+   if(reply.captureRules){
+    settings={...settings,captureRules:reply.captureRules};filterDraft=false;
+    feedback.textContent='Đã lưu bộ lọc.';
+   }else{
+    settings={...settings,snoozeUntil:reply.snoozeUntil};
+    feedback.textContent=filterDraft?'Bộ lọc có thay đổi chưa lưu.':'';
+   }
+  }catch{feedback.textContent='Không kết nối được tiện ích. Mở lại rồi thử lại.';}
+  finally{pendingRule=false;renderCaptureControls();}
+ }
+ find('capture-save').onclick=()=>{
+  const size=find('capture-min-size');
+  if(size.reportValidity&&!size.reportValidity())return;
+  const fields=Object.fromEntries(filterKeys.map(key=>[key,find('capture-'+key).value]));
+  return saveCapture({type:'flowdm:captureRules',rules:{...fields,minKiB:Number(size.value)}});
+ };
+ find('capture-pause').onclick=()=>saveCapture({type:'flowdm:capturePause',minutes:settings.snoozeUntil>Date.now()?0:Number(find('capture-snooze').value)});
  find('site-origin').textContent=origin||'Trang này không hỗ trợ quyền đăng nhập.';
  find('credentials').disabled=!origin||tab?.incognito;
  function resetCredentialRequests(){
@@ -15,6 +83,7 @@
  async function refresh(){
   const state=await extensionAPI.runtime.sendMessage({type:'flowdm:state',tabId:tab?.id});
   settings=state.settings;
+  renderCaptureControls();
   find('connections').value=String(settings.connections||4);
   const origins=[...new Set([pageOrigin,...state.items.map(item=>toOrigin(item.url))].filter(Boolean))];
   if(!origins.includes(origin))origin=origins[0];
@@ -73,14 +142,18 @@
  };
  let pageLinks=[];const selectedLinks=new Set();let collectingLinks=false;
  const supportedPage=!!pageOrigin&&!tab?.incognito;
+ function displayLink(value){
+  const url=new URL(value);
+  return url.origin+url.pathname+(url.search?'?…':'');
+ }
  find('collect-page-links').disabled=!supportedPage;
  function renderPageLinks(){
-  const filter=find('page-links-filter').value.trim().toLocaleLowerCase();const visible=pageLinks.filter(url=>url.toLocaleLowerCase().includes(filter));
+  const filter=find('page-links-filter').value.trim().toLocaleLowerCase();const visible=pageLinks.filter(url=>displayLink(url).toLocaleLowerCase().includes(filter));
   const list=find('page-links-list');list.replaceChildren();
   for(const url of visible){
    const label=document.createElement('label');label.className='page-link';const check=document.createElement('input');check.type='checkbox';check.checked=selectedLinks.has(url);
    check.onchange=()=>{if(check.checked)selectedLinks.add(url);else selectedLinks.delete(url);renderPageLinks();};
-   const text=document.createElement('span');text.textContent=url;label.append(check,text);list.append(label);
+   const text=document.createElement('span');text.textContent=displayLink(url);label.append(check,text);list.append(label);
   }
   find('page-links-all').checked=visible.length>0&&visible.every(url=>selectedLinks.has(url));
   find('preview-page-links').disabled=!selectedLinks.size||collectingLinks;
@@ -89,7 +162,7 @@
  find('page-links-filter').oninput=renderPageLinks;
  find('page-links-all').onchange=event=>{
   const filter=find('page-links-filter').value.trim().toLocaleLowerCase();
-  for(const url of pageLinks.filter(value=>value.toLocaleLowerCase().includes(filter)))if(event.target.checked)selectedLinks.add(url);else selectedLinks.delete(url);
+  for(const url of pageLinks.filter(value=>displayLink(value).toLocaleLowerCase().includes(filter)))if(event.target.checked)selectedLinks.add(url);else selectedLinks.delete(url);
   renderPageLinks();
  };
  find('collect-page-links').onclick=async event=>{

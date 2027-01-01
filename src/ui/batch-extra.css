@@ -1,0 +1,31 @@
+#batch-range, #grab-filters {
+  display: grid;
+  align-items: end;
+  gap: 8px;
+  width: 100%;
+}
+#batch-range {
+  grid-template-columns: minmax(160px, 1fr) repeat(4, 76px) auto;
+  flex-basis: 100%;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px;
+}
+#batch-range .hint { grid-column: 1 / -1; }
+#grab-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#batch-range label, #grab-filters label { min-width: 0; }
+#batch-range input, #grab-filters input { display: block; width: 100%; min-width: 0; margin-top: 5px; }
+#batch-range button { height: 31px; }
+#batch-dialog .batch-toolbar > .hint { flex: 1 1 230px; }
+#grab-projects { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 9px; }
+#grab-projects > summary { display: list-item; cursor: pointer; }
+#grab-projects .grab-project-fields { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 115px; }
+#grab-projects label { min-width: 0; }
+#grab-projects input, #grab-projects select { margin-top: 5px; display: block; width: 100%; min-width: 0; }
+#grab-projects .batch-toolbar { gap: 6px; }
+#grab-projects .hint { margin-bottom: 0; }
+@media (max-width: 740px) {
+  #batch-range { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #batch-range label:first-child { grid-column: 1 / -1; }
+  #batch-range button { grid-column: 1 / 3; }
+}

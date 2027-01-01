@@ -27,18 +27,18 @@
     find('extension-settings-url').textContent = find('browser-kind').value === 'firefox' ? 'about:debugging#/runtime/this-firefox' : find('browser-kind').value === 'edge' ? 'edge://extensions' : 'chrome://extensions';
     refresh().catch(error => message(error.message));
   });
-  find('browser-export').addEventListener('click', event => perform(event.target, async () => {
+  find('browser-export').addEventListener('click', event => perform(event.currentTarget, async () => {
     const firefox = find('browser-kind').value === 'firefox';
     const result = await window.flow.browserExport(find('browser-kind').value); if (!result.ok) throw new Error(result.error);
     find('browser-extension-path').textContent = result.data; message(firefox ? 'Trong about:debugging, chọn Load Temporary Add-on và chọn manifest.json. Bản nạp tạm cần nạp lại sau khi đóng Firefox.' : 'Đã mở thư mục. Nạp tiện ích trong trình duyệt rồi sao chép ID vào ô bên dưới.');
   }));
-  find('browser-connect').addEventListener('click', event => perform(event.target, async () => {
+  find('browser-connect').addEventListener('click', event => perform(event.currentTarget, async () => {
     const input = { browser: find('browser-kind').value, extensionId: find('browser-extension-id').value.trim() };
     if (input.browser !== 'firefox' && !/^[a-p]{32}$/.test(input.extensionId)) throw new Error('ID tiện ích phải gồm đúng 32 ký tự a–p.');
     message('Đang chuẩn bị cầu nối…'); const result = await window.flow.browserConnect(input); if (!result.ok) throw new Error(result.error);
     await refresh();
   }));
-  find('browser-disconnect').addEventListener('click', event => perform(event.target, async () => {
+  find('browser-disconnect').addEventListener('click', event => perform(event.currentTarget, async () => {
     const result = await window.flow.browserDisconnect(find('browser-kind').value); if (!result.ok) throw new Error(result.error); await refresh();
   }));
 })();

@@ -3,7 +3,7 @@ const { execFile } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
 
-const ACTIONS = new Set(['none', 'notify', 'sleep', 'shutdown']);
+const ACTIONS = new Set(['none', 'notify', 'quit', 'sleep', 'shutdown']);
 function validateAction(action) {
   if (!ACTIONS.has(action)) throw new Error('Unsupported completion action.');
 }
@@ -13,10 +13,11 @@ function validateAction(action) {
 const SUSPEND_SCRIPT = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms; if (-not [System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)) { throw 'Windows declined the sleep request.' }";
 
 class SystemPowerAdapter {
-  constructor({ platform = process.platform, execFile: execute = execFile, notify, env = process.env } = {}) {
+  constructor({ platform = process.platform, execFile: execute = execFile, notify, quit, env = process.env } = {}) {
     this.platform = platform;
     this.execute = execute;
     this.notify = notify;
+    this.quit = quit;
     this.systemRoot = env.SystemRoot || env.SYSTEMROOT;
   }
 
@@ -32,6 +33,7 @@ class SystemPowerAdapter {
   }
 
   command(action) {
+    if (!['shutdown', 'sleep'].includes(action)) throw new Error('Unsupported operating system action.');
     if (this.platform === 'win32') {
       const system32 = this.windowsDirectory();
       return action === 'shutdown'
@@ -52,6 +54,11 @@ class SystemPowerAdapter {
   async perform(action, { queueName = '' } = {}) {
     validateAction(action);
     if (action === 'none') return;
+    if (action === 'quit') {
+      if (typeof this.quit !== 'function') throw new Error('Application quit handler is unavailable.');
+      await this.quit();
+      return;
+    }
     if (action === 'notify') {
       if (typeof this.notify !== 'function') throw new Error('Desktop notification is unavailable.');
       await this.notify({ title: 'FlowDM', body: `Queue completed: ${queueName}` });

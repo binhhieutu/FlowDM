@@ -1,5 +1,19 @@
 # FlowDM — Implementation Plan & Checklist sau 0.5.0
 
+## Cập nhật 01/01/2027 · 0.16
+
+[Checklist tính năng so với IDM](../../IDM_PARITY.md) và [kết quả kiểm thử](../../VERIFICATION_V16.md) ghi phạm vi hiện tại. Những mốc phiên bản bên dưới phản ánh kết quả tại thời điểm thực hiện.
+
+- [x] Thư viện desktop, chọn nhiều, tải sau, thuộc tính, kéo thả, xuất link, chủ đề và cấu hình cột.
+- [x] Lọc khi tự bắt tải, bỏ qua website, tạm ngừng, kiểm tra chuyển giao trên Chromium và Firefox.
+- [x] Thay tốc độ HTTP đang tải, cấu hình theo host và hạn mức dữ liệu HTTP theo kỳ.
+- [x] Dãy URL, nhập tệp, dự án quét định kỳ chờ duyệt và bản đọc HTML ngoại tuyến.
+- [x] Đồng bộ tệp theo phiên bản, duyệt FTP, thông báo và thoát sau khi kết thúc hàng đợi.
+- [x] Kiểm tra phiên bản GitHub tùy chọn, đóng gói Windows portable, NSIS và Linux x64.
+- [x] 8c đã thử YouTube công khai qua hai proxy cục bộ có xác thực, HTTP CONNECT và SOCKS5. SHA-256 khớp bản tải trực tiếp và giải mã trọn tệp.
+- [ ] 8e và 9 còn chờ ổ FAT/exFAT thật, Linux desktop độc lập và macOS.
+- [ ] Thử cài và gỡ NSIS trên máy sạch, ký số và kiểm tra bản cập nhật tự động. Xem các mục giao thức, xác thực và tích hợp còn mở trong bảng đối chiếu.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Ngày:** 2026-10-25. **Trạng thái:** kế hoạch; chưa triển khai các mục chưa đánh dấu.
@@ -171,7 +185,7 @@ Tách thành các deliverable nhỏ để không chặn toàn roadmap:
 
 - [x] **8a Categories:** tạo `src/core/categories.cjs`, `tests/core/categories.test.cjs`; sửa policy/UI. RED cho extension/MIME xung đột, đường dẫn traversal và trùng tên; GREEN xác nhận rule chỉ đổi destination trước tải, không di chuyển job đang chạy. Commit `feat: categorize download destinations`.
 - [x] **8b Antivirus:** tạo `src/tools/post-download.cjs`, `tests/tools/post-download.test.cjs`; gọi executable cố định + argv riêng sau publication, không shell string. RED/GREEN cho file Unicode, exit lỗi, timeout; UI phân biệt tải xong/scan thất bại. Không xóa file tự động. Commit `feat: scan completed downloads with configured antivirus`.
-- [ ] **8c Proxy:** tạo `src/core/proxy.cjs`, `tests/core/proxy.test.cjs`; cấu hình HTTP CONNECT/SOCKS và auth trong RAM, áp dụng nhất quán HTTP/media/browser handoff. RED/GREEN cho proxy 407, sai credential, DNS, cancel, secret redaction; không auto đọc credentials máy. NTLM/Kerberos là milestone riêng có fixture và host test phù hợp. Commit từng adapter, không khai hoàn tất cả nhóm khi chỉ HTTP đạt.
+- [x] **8c Proxy:** tạo `src/core/proxy.cjs`, `tests/core/proxy.test.cjs`; cấu hình HTTP CONNECT/SOCKS và auth trong RAM, áp dụng nhất quán HTTP/media/browser handoff. RED/GREEN cho proxy 407, sai credential, DNS, cancel, secret redaction; không auto đọc credentials máy. NTLM/Kerberos là milestone riêng có fixture và host test phù hợp. Commit từng adapter, không khai hoàn tất cả nhóm khi chỉ HTTP đạt.
 - [x] **8d FTP/FTPS:** module mới `src/core/ftp-download.cjs`, `tests/core/ftp-download.test.cjs`; chỉ chọn dependency sau rà soát upstream/license. RED/GREEN với server local cho listing, passive mode, REST resume và FTPS certificate; UI báo rõ FTP truyền không mã hóa. Không bật trước khi có kiểm thử thực tế.
 - [ ] **8e FAT/exFAT:** tạo `src/core/publication.cjs`, `tests/core/publication.test.cjs`; giữ hardlink path hiện tại. Thiết kế publish trên filesystem thiếu hardlink bằng primitive no-overwrite của nền tảng; nếu không đảm bảo nguyên tử/chống ghi đè thì báo chưa hỗ trợ. RED/GREEN cho đĩa đầy, đích tồn tại/race, crash lúc publish và FAT32 file>4 GiB; không tick chỉ vì copy+rename chạy một lần.
 - [x] **8f Clipboard/duplicate:** tạo `src/core/clipboard-policy.cjs`, `tests/core/clipboard-policy.test.cjs`; sửa main/UI. Theo dõi clipboard chỉ opt-in, không lưu lịch sử; chỉ đề nghị thêm URL hợp lệ, không tự tải. RED/GREEN cho clipboard có token, nội dung không phải URL, trùng canonical source+selection và khác query có ý nghĩa; không xóa query để deduplicate nhầm.
@@ -181,8 +195,8 @@ Tách thành các deliverable nhỏ để không chặn toàn roadmap:
 **Kết quả0.12:** [VERIFICATION_V12](../../VERIFICATION_V12.md), [review](../../task8-v12-review.md), [summary](../../evidence/v0.12/summary.json). Full461/461, coverage93.22/85.92/87.24, audit0. FinalpackagedGUI2, crash2, browser3, batch7, queue2, media5PASS(5opt-in skip), portable/integrity68+16files.
 
 - [x] 8c HTTP CONNECT/Basic và SOCKS5 USER/PASS/remoteDNS; HTTP/HLS/DASH/browser đi cùng gateway, không leak upstreamauth, không directfallback, restartguard đã test.
-- [ ] 8c YouTube qua proxy fullfile/SHA/decode: **BLOCKED externalHTTP401**, đã truyền partial nhưng không tínhPASS; không vượt kiểm soát truy cập. NTLM/Kerberos là milestone riêng chưa triển khai.
-- [ ] 8e nativeFAT/exFAT/no-overwriteatomicfallback: **UNSUPPORTED/UNVERIFIED**, mọi volume hiện cóNTFS; guard/probe/faulttests không thay bằng chứng targetnative. Không format/mount volume người dùng.
+- [x] 8c YouTube qua proxy đã đạt trong phạm vi video công khai thử ngày 01/01/2027. Kiểm tra các kết nối tới YouTube và CDN, SHA-256 và FFmpeg trên Windows đóng gói. Sự cố 401 của nguồn cũ vẫn được lưu ở báo cáo 0.12. NTLM/Kerberos là hạng mục riêng chưa triển khai.
+- [ ] 8e đã có đường di chuyển không ghi đè trên Windows và kiểm thử NTFS với loại ổ giả lập. Chờ kiểm thử trên ổ FAT32/exFAT thật.
 
 ## Task 9 — Kiểm thử native Linux/macOS
 
@@ -219,7 +233,7 @@ Tách thành các deliverable nhỏ để không chặn toàn roadmap:
 - [x] Profile snapshot gồm partial/media cache, integrity/final marker, fresh restore và compatibility guard; 0.13→0.14→rollback thật trên Windows/WSL2.
 - [x] Gói source/extension allowlist, không vendor/state/cache/evidence/video; từng entry/byte được verify; SHA256SUMS cho đúng scope.
 - [ ] Public binary release: cần hoàn tất corresponding-source/build materials của media tools; lượt này chỉ nguồn/extension.
-- [ ] Installer/uninstaller và automatic updater có endpoint/khóa ký tin cậy: milestone sau, hiện portable/manual theo phương án plan cho phép.
+- [ ] 0.16 đã dựng NSIS và có kiểm tra phiên bản. Chưa xác minh cài/gỡ trên máy sạch, chưa có updater tự động được ký.
 
 ## Checklist nghiệm thu dùng cho MỖI task
 
@@ -232,4 +246,4 @@ Tách thành các deliverable nhỏ để không chặn toàn roadmap:
 
 ## Điểm bắt đầu thực thi
 
-Task 1–7 đã có implementation và báo cáo nghiệm thu theo từng phiên bản. Bản hiện tại 0.14.0 giữ các mục đã hoàn tất các mục 8a, 8b, 8d, 8f, 8g. Mục 8c đã đạt HTTP CONNECT/SOCKS5 và HTTP/HLS/DASH/browser, còn tải YouTube qua proxy bị HTTP 401; mục 8e chưa hỗ trợ FAT/exFAT. Hai mục này tiếp tục để mở. Task 9 đã đạt Linux x64/WSL2 trong 0.13, macOS chưa có host/chưa kiểm thử; Task 10 hoàn tất phạm vi nguồn/extension public và portable cục bộ ở 0.14; binary công khai còn gate third-party. Journal hiện tại schema 8, đọc schema 1–8 và backup dữ liệu cũ trước migration; xem VERIFICATION_V12 để biết giới hạn và bằng chứng của artifact cuối.
+Task 1–7 đã có mã và báo cáo theo từng phiên bản. 0.16 đã kiểm tra các mục 8a, 8b, 8c, 8d, 8f và 8g trong phạm vi ghi ở trên. Mục 8e cần môi trường FAT/exFAT thật. Task 9 đã thử trên Linux x64 trong WSL2. macOS vẫn chưa có host. Task 10 có bản portable, gói cài NSIS và kiểm tra phiên bản thủ công hoặc hằng tuần. Chưa hoàn tất phân phối binary công khai, ký và cập nhật tự động. Xem [báo cáo 0.16](../../VERIFICATION_V16.md) và [danh sách còn mở](../../IDM_PARITY.md).

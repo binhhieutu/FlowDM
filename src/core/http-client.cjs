@@ -6,7 +6,7 @@ const { checkedUrl } = require('./policy.cjs');
 const { isStrongEtag, identityEncoding } = require('./http-resume.cjs');
 const { requestViaProxy } = require('./proxy.cjs');
 
-async function request(url, headers, signal, redirects = 0) {
+async function request(url, headers, signal, redirects = 0, allowRedirects = true) {
   const parsed = checkedUrl(url);
   const response = await new Promise((resolve, reject) => {
     const req = requestViaProxy(parsed, { headers: { ...headers, 'accept-encoding': 'identity' }, signal }, resolve);
@@ -18,6 +18,7 @@ async function request(url, headers, signal, redirects = 0) {
   response.on('error', () => {});
   if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
     response.destroy();
+    if (!allowRedirects) throw Error('Redirect refused for a synchronized file');
     if (redirects >= 5 || !response.headers.location) throw Error('Redirect limit reached or missing Location');
     const next = checkedUrl(new URL(response.headers.location, parsed).href);
     if (parsed.protocol === 'https:' && next.protocol !== 'https:') throw Error('HTTPS redirect downgrade refused');
@@ -26,10 +27,10 @@ async function request(url, headers, signal, redirects = 0) {
   }
   return { response, finalUrl: parsed.href, requestHeaders: { ...headers } };
 }
-async function retryRequest(url, headers, signal) {
+async function retryRequest(url, headers, signal, { allowRedirects = true } = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const result = await request(url, headers, signal);
+      const result = await request(url, headers, signal, 0, allowRedirects);
       if (![429, 500, 502, 503, 504].includes(result.response.statusCode) || attempt >= 2) return result;
       result.response.destroy();
     } catch (error) {
@@ -53,8 +54,8 @@ function contentLength(response) {
   if (!Number.isSafeInteger(length) || length < 0) throw Error('Invalid Content-Length');
   return length;
 }
-async function probe(url, headers, signal, maxBytes) {
-  const result = await retryRequest(url, { ...headers, range: 'bytes=0-0' }, signal);
+async function probe(url, headers, signal, maxBytes, options) {
+  const result = await retryRequest(url, { ...headers, range: 'bytes=0-0' }, signal, options);
   const { response } = result;
   try {
     if (![200, 206].includes(response.statusCode)) throw Error(`HTTP ${response.statusCode}`);

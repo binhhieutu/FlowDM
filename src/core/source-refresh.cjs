@@ -57,6 +57,7 @@ async function prepareSourceReplacement({ task, input, previousHeaders, checkpoi
       const result = validateReplacement({ taskIdentity: { ...task, kind: 'direct' }, candidateIdentity: { ...metadata, kind: 'direct' } });
       if (!result.compatible) throw Error(result.reason);
     }
+    return { url, headers, finalUrl: metadata.finalUrl };
   }
   return { url, headers, checkpointSourceHash: extra.checkpointSourceHash };
 }

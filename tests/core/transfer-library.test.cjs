@@ -1,0 +1,123 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { setTimeout: delay } = require('node:timers/promises');
+const { DownloadManager } = require('../../src/core/download-manager.cjs');
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-lib-'));
+  const opts = { dataDir:path.join(root,'state'), downloadDir:path.join(root,'files') };
+  const managers = [];
+  t.after(async () => {
+    for (const m of managers) await m.close();
+    await fs.rm(root,{recursive:true,force:true,maxRetries:5});
+  });
+  async function launch() { const m = new DownloadManager(opts); managers.push(m); return m.init(); }
+  return { root, opts, launch, manager:await launch() };
+}
+test('renaming reclassifies files and never downgrades an executable MIME classification',async t=>{
+  const { root, manager } = await fixture(t);
+  const settings=manager.preferenceInfo().settings;
+  const categories={...settings.categories, enabled:true, rules:[{name:'Study',extensions:['pdf'],host:'',directory:root}]};
+  await manager.configure({settings:{...settings,categories}});
+  const task=await manager.add({url:'http://127.0.0.1:9/a.pdf',startPaused:true});
+  assert.equal(task.category,'Study');
+  const exe=await manager.editTask(task.id,{filename:'b.exe'});
+  assert.equal(exe.category,'Programs');
+  assert.equal(path.dirname(exe.path),path.dirname(task.path));
+  const mime=await manager.add({url:'http://127.0.0.1:9/b.zip',startPaused:true,mime:'application/x-msdownload'});
+  assert.equal((await manager.editTask(mime.id,{filename:'c.pdf'})).category,'Programs');
+});
+test('download later never opens a connection, edits preserve ID, bytes and destination across restart',async t=>{
+  const { root, manager, launch } = await fixture(t);
+  const task = await manager.add({url:'http://127.0.0.1:9/file.zip', startPaused:true, description:'  A  '});
+  assert.equal(task.status,'paused'); assert.equal(task.description,'A');
+  const dir = path.join(root,'new');
+  const edited = await manager.editTask(task.id,{filename:'docs.zip', directory:dir, description:'Tài liệu', speedLimit:8192});
+  assert.equal(edited.path,path.join(await fs.realpath(dir),'docs.zip'));
+  assert.equal(edited.speedLimit,8192); assert.equal(edited.id,task.id);
+  await assert.rejects(manager.editTask(task.id,{filename:'../unsafe'}));
+  await assert.rejects(manager.editTask(task.id,{url:'https://invalid.example'}));
+  await assert.rejects(manager.editTask(task.id,{description:'X'.repeat(1025)}));
+  await assert.rejects(manager.editTask(task.id,{directory:'relative'}));
+  await assert.rejects(manager.add({url:task.url,startPaused:'true'}));
+  await assert.rejects(manager.add({url:task.url,startPaused:true,startAt:Date.now()+99999}));
+  await manager.close(); const reopened=await launch(); assert.deepEqual(reopened.list(),[edited]);
+  await fs.writeFile(path.join(dir,'taken.zip'),'original');
+  const other=await reopened.editTask(task.id,{filename:'taken.zip'});
+  assert.equal(other.filename,'taken (1).zip');assert.equal(await fs.readFile(path.join(dir,'taken.zip'),'utf8'),'original');
+  const old = reopened._persist; reopened._persist=async()=>{throw Error('disk full');};
+  await assert.rejects(reopened.editTask(task.id,{description:'should roll back'}),/disk full/);
+  reopened._persist=old; assert.deepEqual(reopened.list(),[other]);
+});
+test('session Basic HTTP rebind checks the server, does not persist credentials and never sends them to another origin',async t=>{
+  const { manager, launch, opts } = await fixture(t);
+  const seen=[];const good='Basic '+Buffer.from('fixture:local-only-123').toString('base64');
+  const listen=async fn=>{const server=http.createServer(fn);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());return 'http://127.0.0.1:'+server.address().port;};
+  const other=await listen((req,res)=>{seen.push(req.headers.authorization);res.end('next');});
+  const base=await listen((req,res)=>{
+    if(req.headers.authorization!==good)return res.writeHead(401).end();
+    if(req.url==='/go')return res.writeHead(302,{location:other}).end();
+    res.end('accepted');
+  });
+  const credentials={user:'fixture',password:'local-only-123'};
+  const task=await manager.add({url:base+'/secret',httpCredentials:credentials,startPaused:true});
+  assert.equal(task.requiresHeaders,true);
+  for (const user of ['x:y','','x\nbad']) await assert.rejects(manager.add({url:base,httpCredentials:{...credentials,user}}));
+  await assert.rejects(manager.add({url:base,mediaType:'youtube',httpCredentials:credentials}));
+  const toCancel=await manager.add({url:base+'/cancel',httpCredentials:credentials,startPaused:true});
+  await manager.cancel(toCancel.id);assert.equal(manager.secrets.has(toCancel.id),false);
+  await manager.remove(toCancel.id);
+  await manager.close();
+  assert.equal(manager.secrets.size,0);
+  const next=await launch();await assert.rejects(next.resume(task.id),/headers/i);
+  await assert.rejects(next.bindHttpCredentials(task.id,{user:'wrong',password:'no'}),/401/);
+  await next.bindHttpCredentials(task.id,credentials);assert.equal(next.list()[0].status,'paused');
+  await next.resume(task.id);
+  const redirected=await next.add({url:base+'/go',httpCredentials:credentials});
+  for(let i=0;i<150&&next.list().some(item=>item.status!=='completed');i++)await delay(40);
+  assert.equal(await fs.readFile(task.path,'utf8'),'accepted');
+  assert.equal(await fs.readFile(redirected.path,'utf8'),'next');
+  assert.ok(seen.length>0 && seen.every(v=>v===undefined));
+  assert.equal(next.secrets.size,0);
+  await next.editTask(task.id,{description:'Xong'});
+  await assert.rejects(next.editTask(task.id,{filename:'other'}));
+  const text=await fs.readFile(path.join(opts.dataDir,'downloads.json'),'utf8');
+  assert.ok(!text.includes('local-only-123')&&!text.includes(good));
+});
+test('desktop notifications wait for the scan result and report scan failure separately',()=>{
+  const {notificationState}=require('../../src/ui/library-model.js');
+  const task={status:'completed'};
+  assert.equal(notificationState(task),'completed');
+  for (const status of ['pending','running']) assert.equal(notificationState({...task,postScan:{status}}),null);
+  for (const status of ['skipped','passed']) assert.equal(notificationState({...task,postScan:{status}}),'completed');
+  assert.equal(notificationState({...task,postScan:{status:'failed'}}),'scan-failed');
+  assert.equal(notificationState({status:'failed'}),'failed');
+  assert.equal(notificationState({status:'downloading'}),null);
+});
+test('link export uses known task identities and excludes fragments and signed URLs by default',()=>{
+  const {exportLinks,readLaunchLinks}=require('../../src/desktop/library.cjs');
+  const tasks=[{id:'a',url:'https://host.example/path#x'},{id:'b',url:'https://host.example/secure?token=secret'}];
+  assert.deepEqual(exportLinks(tasks,{ids:['b','a']}),{text:'https://host.example/path\n',skipped:1});
+  assert.match(exportLinks(tasks,{ids:['b'],includeQuery:true}).text,/token=secret/);
+  assert.throws(()=>exportLinks(tasks,{ids:['bogus']}));
+  assert.throws(()=>exportLinks(tasks,{ids:['a'],includeQuery:'true'}));
+  assert.deepEqual(readLaunchLinks(['--add','https://example.org/1','https://example.org/2']),['https://example.org/1','https://example.org/2']);
+  assert.deepEqual(readLaunchLinks(['--add','file:///tmp/something']),[]);
+  assert.deepEqual(readLaunchLinks(['--remote-debugging-port=0']),[]);
+});
+test('selection follows visible IDs and view sorting never reorders the queue',()=>{
+  const { choose, sortTasks, matchCategory }=require('../../src/ui/library-model.js');
+  const tasks=[{id:'a',filename:'part10.zip',totalBytes:null},{id:'b',filename:'part2.zip',totalBytes:8},{id:'c',filename:'A.mp4',totalBytes:2}];
+  assert.deepEqual(sortTasks(tasks,'name',1).map(x=>x.id),['c','b','a']);
+  assert.deepEqual(sortTasks(tasks,'size',-1).map(x=>x.id),['b','c','a']);
+  assert.deepEqual(tasks.map(x=>x.id),['a','b','c']);
+  assert.deepEqual(choose(['a','b','c'],['a'],'a','c',{shiftKey:true}),['a','b','c']);
+  assert.deepEqual(choose(['a','c'],['a','b'],'a','c',{ctrlKey:true}),['a','c']);
+  assert.deepEqual(choose(['a','c'],['a','c'],'a','c',{ctrlKey:true}),['a']);
+  assert.equal(matchCategory(tasks[2]),'Video');
+  assert.equal(matchCategory({...tasks[2],category:'Learning'}),'Learning');
+});

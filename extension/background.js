@@ -12,12 +12,37 @@ const capture=FlowDMCapture.createCapture(captureAPI,{automaticMode:extensionBas
  extensionAction.setTitle({title:`FlowDM: ${text}`});
 }});
 const media=FlowDMMedia.createMediaStore();
-const ready=Promise.all([extensionAPI.storage.local.get({autoCapture:true,credentials:{},connections:4}),extensionAPI.storage.session.get({detectedMedia:[]})]).then(async([saved,session])=>{
- Object.assign(capture.settings,saved);media.restore(session.detectedMedia);
+const ready=Promise.all([extensionAPI.storage.local.get({...capture.settings}),extensionAPI.storage.session.get({detectedMedia:[]})]).then(async([saved,session])=>{
+ const {captureRules,snoozeUntil,...other}=saved;
+ Object.assign(capture.settings,other);media.restore(session.detectedMedia);
+ try{
+  if(captureRules!==undefined)capture.settings.captureRules=FlowDMCapture.parseCaptureRules(captureRules);
+  if(snoozeUntil!==undefined){
+   if(!Number.isSafeInteger(snoozeUntil)||snoozeUntil<0||snoozeUntil>8640000000000000)throw Error('Invalid unlock date');
+   capture.settings.snoozeUntil=snoozeUntil;
+  }
+ }catch{
+  capture.settings.autoCapture=false;
+  status='Bộ lọc đã lưu không hợp lệ. Hãy lưu lại bộ lọc rồi bật tự bắt tải.';
+ }
  capture.settings.connections=Number.isInteger(capture.settings.connections)&&capture.settings.connections>=1&&capture.settings.connections<=16?capture.settings.connections:4;
  const allowed=await extensionAPI.permissions.contains({permissions:['cookies']});
  if(!allowed)capture.settings.credentials={};
 });
+async function updateCaptureRules(message){
+ let update;
+ if(message.type==='flowdm:capturePause'){
+  if(![0,5,15,60].includes(message.minutes))return {ok:false,error:'Thời gian tạm dừng không hợp lệ.'};
+  update={snoozeUntil:message.minutes?Date.now()+message.minutes*60000:0};
+ }else{
+  try{update={captureRules:FlowDMCapture.parseCaptureRules(message.rules)};}
+  catch(error){return {ok:false,error:error.message};}
+ }
+ try{await extensionAPI.storage.local.set(update);}
+ catch{return {ok:false,error:'Chưa lưu được thay đổi. Vui lòng thử lại.'};}
+ Object.assign(capture.settings,update);
+ return {ok:true,...update};
+}
 function persistMedia(){return extensionAPI.storage.session.set({detectedMedia:media.snapshot()});}
 function clearCredentialRequests(tabId){for(const [key,value]of credentialRequestsCache)if(value.tabId===tabId)credentialRequestsCache.delete(key);}
 async function currentCredentialTab(tabId,origin){
@@ -49,8 +74,8 @@ async function stateItems(tabId, extensionPage){
  }catch{}
  return items;
 }
-extensionAPI.runtime.onInstalled.addListener(()=>extensionAPI.contextMenus.create({id:'flowdm-add',title:'Tải bằng FlowDM',contexts:['link','video','audio'],targetUrlPatterns:['http://*/*','https://*/*']}));
-extensionAPI.contextMenus.onClicked.addListener(async info=>{if(info.menuItemId==='flowdm-add'){await ready;await capture.send({url:info.linkUrl||info.srcUrl});}});
+extensionAPI.runtime.onInstalled.addListener(()=>extensionAPI.contextMenus.create({id:'flowdm-add',title:'Tải bằng FlowDM',contexts:['link','image','video','audio'],targetUrlPatterns:['http://*/*','https://*/*']}));
+extensionAPI.contextMenus.onClicked.addListener(async(info,tab)=>{if(info.menuItemId==='flowdm-add'&&!tab?.incognito){await ready;await capture.send({url:info.mediaType==='image'?info.srcUrl:info.linkUrl||info.srcUrl});}});
 extensionAPI.downloads.onCreated.addListener(async item=>{await ready;await capture.automatic(item);});
 extensionAPI.webRequest.onBeforeSendHeaders.addListener(details=>{if(!details.incognito)capture.remember(details);},{urls:['http://*/*','https://*/*']},extensionBase.startsWith('moz-extension://')?['requestHeaders']:['requestHeaders','extraHeaders']);
 extensionAPI.webRequest.onHeadersReceived.addListener(async details=>{
@@ -61,7 +86,7 @@ extensionAPI.webRequest.onHeadersReceived.addListener(async details=>{
 },{urls:['http://*/*','https://*/*']},['responseHeaders']);
 extensionAPI.tabs.onUpdated.addListener(async(id,change)=>{if(change.status==='loading'){clearCredentialRequests(id);pageLinkCache.delete(id);pageLinkEpochs.set(id,(pageLinkEpochs.get(id)||0)+1);}await ready;if(change.status==='loading'){media.clear(id);await persistMedia();}});
 extensionAPI.tabs.onRemoved.addListener(async id=>{clearCredentialRequests(id);pageLinkCache.delete(id);pageLinkEpochs.delete(id);await ready;media.clear(id);await persistMedia();});
-extensionAPI.permissions.onRemoved.addListener(async()=>{credentialRequestsCache.clear();capture.permissionsRemoved();await ready;capture.permissionsRemoved();await extensionAPI.storage.local.set(capture.settings);});
+extensionAPI.permissions.onRemoved.addListener(async()=>{credentialRequestsCache.clear();capture.permissionsRemoved();await ready;capture.permissionsRemoved();await extensionAPI.storage.local.set({credentials:capture.settings.credentials});});
 extensionAPI.runtime.onMessage.addListener((message,sender,respond)=>{
  (async()=>{
   await ready;
@@ -82,6 +107,7 @@ extensionAPI.runtime.onMessage.addListener((message,sender,respond)=>{
   if(['flowdm:collectPageLinks','flowdm:previewBatch'].includes(message?.type))return pageLinksMessage(message);
   if(['flowdm:credentialRequests','flowdm:rebindCredentials'].includes(message?.type))return credentialsMessage(message);
   if(message?.type==='flowdm:state')return {settings:capture.settings,status,items:await stateItems(message.tabId,extensionPage)};
+  if(['flowdm:captureRules','flowdm:capturePause'].includes(message?.type))return updateCaptureRules(message);
   if(message?.type==='flowdm:settings'){
    if(Object.hasOwn(message,'connections')){if(!Number.isInteger(message.connections)||message.connections<1||message.connections>16)return {ok:false};capture.settings.connections=message.connections;}
    if(typeof message.autoCapture==='boolean')capture.settings.autoCapture=message.autoCapture;
@@ -91,7 +117,8 @@ extensionAPI.runtime.onMessage.addListener((message,sender,respond)=>{
     if(message.credentials){const stamp=capture.context(key);const allowed=await extensionAPI.permissions.contains({permissions:['cookies'],origins:[`${key}/*`]});if(allowed&&capture.current(stamp))capture.grant(key);}
     else {capture.revoke(key);for(const [cacheKey,saved]of credentialRequestsCache)if(saved.stamp.origin===key)credentialRequestsCache.delete(cacheKey);}
    }
-   await extensionAPI.storage.local.set(capture.settings);return {ok:true};
+   const {credentials,connections,autoCapture}=capture.settings;
+   await extensionAPI.storage.local.set({credentials,connections,autoCapture});return {ok:true};
   }
   if(message?.type==='flowdm:download'){
    if(sender.tab&&!extensionPage){if(sender.tab.incognito)return {ok:false};message={...message,tabId:sender.tab.id};}

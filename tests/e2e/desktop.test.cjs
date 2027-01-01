@@ -11,6 +11,7 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-e2e-kiểm thử '));
   const body = crypto.randomBytes(3 * 1024 * 1024);
   const requests = [];
+  let allowCompletion = false;
   const server = createServer((req, res) => {
     if (req.url === '/missing') { res.writeHead(404).end(); return; }
     let start = 0; let end = body.length - 1;
@@ -24,6 +25,8 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
     let at = start;
     const timer = setInterval(() => {
       if (at > end) { clearInterval(timer); res.end(); return; }
+      // The pause/restart check must not race a fast complete download under instrumentation.
+      if (!allowCompletion && end > body.length / 2 && at >= body.length / 2) return;
       const next = Math.min(at + 16384, end + 1); res.write(body.subarray(at, next)); at = next;
     }, 12);
     res.on('close', () => clearInterval(timer));
@@ -73,7 +76,7 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
   await page.getByRole('button', { name: 'Đóng kết nối trình duyệt', exact: true }).click();
   await page.getByRole('button', { name: 'Thêm liên kết', exact: true }).click();
   await page.getByLabel('Địa chỉ tải').fill(`http://127.0.0.1:${server.address().port}/fixture.bin`);
-  await page.getByLabel('Tên tệp').fill('tệp tải thử.bin');
+  await page.locator('#add-dialog').getByLabel('Tên tệp').fill('tệp tải thử.bin');
   await page.locator('#connections').selectOption('1');
   await page.getByRole('button', { name: 'Bắt đầu tải', exact: true }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-task]')].some(row => row.textContent.includes('Đang tải')));
@@ -82,7 +85,7 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
   await row.getByRole('button', { name: 'Tạm dừng', exact: true }).click();
   await row.getByText('Tạm dừng', { exact: true }).waitFor();
   const paused = (await page.evaluate(() => window.flow.list())).data.find(task => task.filename === 'tệp tải thử.bin');
-  assert.ok(paused.downloadedBytes >= 65536 && paused.downloadedBytes < body.length);
+  assert.ok(paused.downloadedBytes >= 65536 && paused.downloadedBytes < body.length, JSON.stringify({ status: paused.status, received: paused.downloadedBytes, total: body.length, segments: paused.segments }));
   await fs.mkdir(path.resolve('test-results'), { recursive: true });
   await page.screenshot({ path: 'test-results/desktop-paused.png' });
   await saveCoverage(page);
@@ -93,6 +96,7 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
   const checkpoint = (await desktop.page.evaluate(() => window.flow.list())).data.find(task => task.id === paused.id);
   assert.equal(checkpoint.downloadedBytes, paused.downloadedBytes);
   const resumeMark = requests.length;
+  allowCompletion = true;
   await restored.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
   await restored.getByText('Hoàn tất', { exact: true }).waitFor({ timeout: 45000 });
   const output = await fs.readFile(path.join(root, 'downloads', 'tệp tải thử.bin'));
@@ -118,16 +122,18 @@ test('desktop downloads exact bytes, pause/resume, persists, rejects invalid URL
   await desktop.app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }); }, custom);
   await desktop.page.getByRole('button', { name: 'Thêm liên kết', exact: true }).click();
   await desktop.page.getByLabel('Địa chỉ tải').fill(`http://127.0.0.1:${server.address().port}/scheduled.bin`);
-  await desktop.page.getByLabel('Tên tệp').fill('scheduled.bin');
+  await desktop.page.locator('#add-dialog').getByLabel('Tên tệp').fill('scheduled.bin');
   await desktop.page.getByRole('button', { name: 'Chọn…', exact: true }).click();
-  assert.equal(await desktop.page.getByLabel('Thư mục lưu').inputValue(), custom);
+  assert.equal(await desktop.page.locator('#add-dialog').getByLabel('Thư mục lưu').inputValue(), custom);
   await desktop.page.getByLabel('Hẹn giờ bắt đầu (tùy chọn)').fill('2099-10-23T12:00');
   await desktop.page.getByRole('button', { name: 'Bắt đầu tải', exact: true }).click();
   const scheduled = desktop.page.locator('[data-task]').filter({ hasText: 'scheduled.bin' });
   await scheduled.getByText('Chờ tải', { exact: true }).waitFor();
   await scheduled.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await desktop.page.locator('#selection-submit').click();
   await scheduled.getByText('Đã hủy', { exact: true }).waitFor();
   await scheduled.getByRole('button', { name: 'Xóa khỏi danh sách', exact: true }).click();
+  await desktop.page.locator('#selection-submit').click();
   await scheduled.waitFor({ state: 'detached' });
   await desktop.page.screenshot({ path: 'test-results/desktop-complete.png' });
   await saveCoverage(desktop.page);

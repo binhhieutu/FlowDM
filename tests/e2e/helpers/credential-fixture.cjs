@@ -5,7 +5,7 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-async function createCredentialFixture(t, { directBytes = 2 * 1024 ** 2, chunkDelayMs = 40, hlsDelayMs = 500 } = {}) {
+async function createCredentialFixture(t, { directBytes = 2 * 1024 ** 2, chunkDelayMs = 40, hlsDelayMs = 500, attachmentMime = 'video/mp4' } = {}) {
   const fixtures = path.resolve(__dirname, '../../fixtures/video');
   const video = await fs.readFile(path.join(fixtures, 'direct.mp4'));
   assert.ok(directBytes > video.length + 8);
@@ -31,7 +31,7 @@ async function createCredentialFixture(t, { directBytes = 2 * 1024 ** 2, chunkDe
     const end = range?.[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1;
     if (start > end || start >= data.length) return res.writeHead(416).end();
     Object.assign(entry, { start, end, probe: start === 0 && end === 0 });
-    res.writeHead(range ? 206 : 200, { 'Content-Type': 'video/mp4', 'Content-Length': end - start + 1, ETag: etag, 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${data.length}` } : {}), ...(attachment ? { 'Content-Disposition': 'attachment; filename="auth-video.mp4"' } : {}) });
+    res.writeHead(range ? 206 : 200, { 'Content-Type': attachmentMime, 'Content-Length': end - start + 1, ETag: etag, 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${data.length}` } : {}), ...(attachment ? { 'Content-Disposition': 'attachment; filename="auth-video.mp4"' } : {}) });
     res.once('finish', () => { entry.completed = true; });
     if (!slow || entry.probe) return res.end(data.subarray(start, end + 1));
     let offset = start;

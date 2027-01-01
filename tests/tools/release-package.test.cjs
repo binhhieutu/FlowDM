@@ -15,6 +15,27 @@ async function fixture(t) {
   await fs.writeFile(path.join(root, 'src/local-secret.json'), 'untracked private file');
   return { root, outDir: path.join(root, 'dist') };
 }
+test('local checksums cover the optional NSIS installer without changing the public source list', async t => {
+  const f = await fixture(t);
+  await api().createReleaseBundles(f);
+  await fs.mkdir(path.join(f.root, 'scripts'));
+  for (const name of ['hash-release.cjs','release-package.cjs']) {
+    await fs.copyFile(path.resolve('scripts', name), path.join(f.root, 'scripts', name));
+  }
+  for (const name of ['FlowDM 1.0.0.exe','flowdm-1.0.0.tar.gz']) await fs.writeFile(path.join(f.outDir, name), name);
+  const hash = () => cp.execFileSync(process.execPath, ['scripts/hash-release.cjs'], {
+    cwd: f.root, env: { ...process.env, NODE_PATH: path.resolve('node_modules') }
+  });
+  hash();
+  const read = name => fs.readFile(path.join(f.outDir, name), 'utf8');
+  assert.doesNotMatch(await read('SHA256SUMS.txt'), /Setup/);
+  const installer = 'FlowDM Setup 1.0.0.exe';
+  await fs.writeFile(path.join(f.outDir, installer), installer);
+  hash();
+  const digest = require('node:crypto').createHash('sha256').update(installer).digest('hex');
+  assert.ok((await read('FlowDM-1.0.0-SHA256SUMS.txt')).includes(digest + '  ' + installer));
+  assert.doesNotMatch(await read('FlowDM-1.0.0-source-SHA256SUMS.txt'), /\.exe/);
+});
 test('source and extension ZIPs contain only tracked allowlisted source and match every byte', async t => {
   const f = await fixture(t); const { createReleaseBundles, verifyReleaseBundles } = api();
   const results = await createReleaseBundles(f); assert.equal(results.length, 2);

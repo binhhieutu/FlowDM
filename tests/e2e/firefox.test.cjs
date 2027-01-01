@@ -23,7 +23,8 @@ async function until(check, label, timeout = 30000) {
 test('real Firefox captures authenticated HTTP/HLS, rebinds after app restart and restores native registration', { timeout: 240000, skip: !process.env.FLOWDM_GECKODRIVER }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-firefox-e2e-'));
   const stateDir = path.join(root, 'app', 'state'), userDataDir = path.dirname(stateDir), output = path.join(root, 'files');
-  const fixture = await createCredentialFixture(t, { directBytes: 2 * 1024 ** 2, chunkDelayMs: 40, hlsDelayMs: 500 });
+  // Exercise the download manager, not Firefox's inline video player.
+  const fixture = await createCredentialFixture(t, { directBytes: 2 * 1024 ** 2, chunkDelayMs: 40, hlsDelayMs: 500, attachmentMime:'application/octet-stream' });
   const registration = createRegistration(); const before = await registration.read('firefox');
   const registration64 = createRegistration({ exec: (file, args, options) => execFile(file, args.map(arg => arg === '/reg:32' ? '/reg:64' : arg), options) });
   const before64 = process.platform === 'win32' ? await registration64.read('firefox') : null;
@@ -42,6 +43,8 @@ test('real Firefox captures authenticated HTTP/HLS, rebinds after app restart an
   t.after(async () => {
     const errors = []; report.stage = stage; if (!report.status) report.status = 'failed';
     if (report.status === 'failed' && firefox) {
+      report.fixtureRequests = fixture.requests.filter(r=>r.path==='/auth.bin').slice(-5)
+        .map(({path,cookieAccepted,completed})=>({path,cookieAccepted,completed}));
       await firefox.switchTo((await firefox.handles())[0]).catch(() => {});
       report.failureState = await firefox.evaluate(async () => ({ state: await browser.runtime.sendMessage({ type: 'flowdm:state' }), trace: (await browser.runtime.getBackgroundPage()).flowTestTrace, downloads: (await browser.downloads.search({})).map(item => ({ id: item.id, url: item.url, state: item.state, danger: item.danger, paused: item.paused, canResume: item.canResume, bytesReceived: item.bytesReceived, incognito: item.incognito, error: item.error })) })).catch(error => ({ error: error.message }));
       if (desktop) report.taskStates = (await tasks()).map(task => ({ mediaType: task.mediaType, status: task.status, downloadedBytes: task.downloadedBytes, error: task.error }));
@@ -86,6 +89,10 @@ test('real Firefox captures authenticated HTTP/HLS, rebinds after app restart an
     await until(async () => await firefox.evaluate(() => !document.querySelector('[data-testid=credentials]').disabled && document.querySelector('[data-testid=capture-status]').textContent !== 'Đang đọc trạng thái…'), 'popup for active website');
   }
   async function fixtureClick(selector) { await firefox.switchTo(fixtureHandle); await until(async () => await firefox.evaluate(value => !!document.querySelector(value), selector), 'fixture clickable ' + selector); await firefox.click(selector); }
+  async function loginFixture() {
+    await firefox.switchTo(fixtureHandle);
+    assert.equal(await firefox.evaluate(async()=> (await fetch('/login',{cache:'no-store'})).ok),true);
+  }
   stage = 'rendered page links preview';
   report.version = (await desktop.page.evaluate(() => window.flow.info())).data.version;
   await firefox.switchTo(fixtureHandle);
@@ -100,7 +107,7 @@ test('real Firefox captures authenticated HTTP/HLS, rebinds after app restart an
   assert.equal((await tasks()).length, 0); await desktop.page.locator('#batch-close').click();
   report.pageLinks = { uncheckedByDefault: true, selected: 1, desktopPreviewOnly: true, jobsCreated: 0 };
   stage = 'cookie without consent stays in Firefox';
-  await firefox.evaluate(cookie => browser.cookies.set({ ...cookie, sameSite: cookie.sameSite.toLowerCase() }), fixture.grantCookie());
+  await loginFixture();
   await fixtureClick('#auth'); await popup();
   const unconsented = await until(async () => (await firefox.evaluate(() => browser.downloads.search({}))).find(item => item.url === fixture.urls.direct && item.state === 'complete'), 'no-consent browser download');
   assert.ok(unconsented.filename.startsWith(path.join(root, 'browser-files') + path.sep)); assert.deepEqual(await fs.readFile(unconsented.filename), fixture.body);
@@ -123,7 +130,7 @@ test('real Firefox captures authenticated HTTP/HLS, rebinds after app restart an
     const live = await until(async () => { const task = await current(added.id); assert.notEqual(task.status, 'failed', task.error); return type === 'direct' ? task.downloadedBytes >= 65536 && task.status === 'downloading' ? task : false : (task.media?.completedResources || task.media?.completedSegments || 0) >= 1 && task.status === 'downloading' ? task : false; }, 'partial ' + type);
     await desktop.page.evaluate(id => window.flow.action(id, 'pause'), added.id); const paused = await current(added.id); assert.equal(paused.status, 'paused');
     const mark = fixture.mark('paused-' + type); await desktop.app.close(); desktop = null;
-    fixture.rotateCookie(); await popup(); await firefox.evaluate(cookie => browser.cookies.set({ ...cookie, sameSite: cookie.sameSite.toLowerCase() }), fixture.grantCookie());
+    fixture.rotateCookie(); await loginFixture(); await popup();
     desktop = await openDesktop(); const restored = await current(added.id); assert.equal(restored.status, 'paused'); assert.equal(restored.connections, 1); assert.ok(restored.downloadedBytes >= paused.downloadedBytes);
     const denied = await desktop.page.evaluate(id => window.flow.action(id, 'resume'), added.id); assert.equal(denied.ok, false);
     stage = type + ' credential request';

@@ -1,3 +1,4 @@
+const { openTaskMenu } = require('./helpers/task-menu.cjs');
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -54,6 +55,56 @@ test('queue controls create, edit and persist a scheduled queue in real Electron
   await fs.writeFile(`test-results/queue-ui-v10-${process.env.FLOWDM_EXECUTABLE ? 'packaged' : 'source'}.json`, JSON.stringify({ at: new Date().toISOString(), appVersion: await app.evaluate(({ app }) => app.getVersion()), packaged: !!process.env.FLOWDM_EXECUTABLE, restored }, null, 2));
 });
 
+test('quit FlowDM after a queue completes is opt-in, clearly labeled, cancelable and not replayed on restart', { timeout: 40000 }, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-queue-quit-'));
+  const server = http.createServer((_req,res) => { res.setHeader('etag','"v1"');res.end('queue-finished'); });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'ELECTRON_RUN_AS_NODE'));
+  const executablePath = process.env.FLOWDM_EXECUTABLE;
+  const launch = () => _electron.launch({ chromiumSandbox:true, executablePath:executablePath || require('electron'),
+    args:executablePath ? [] : ['.'],env:{...env,FLOWDM_DATA_DIR:path.join(root,'state'),FLOWDM_DOWNLOAD_DIR:path.join(root,'files')} });
+  let app;
+  t.after(async()=>{
+    if(app) await app.close();
+    server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+    await removeTestRoot(root,'flowdm-queue-quit-');
+  });
+  app=await launch();const page=await app.firstWindow();page.setDefaultTimeout(6000);
+  await page.locator('#queue-create').click();
+  assert.equal(await page.locator('#queue-completion').inputValue(),'none');
+  await page.locator('#queue-name').fill('Tải rồi thoát');
+  await page.locator('#queue-completion').selectOption('quit');
+  await page.locator('#queue-save').click();
+  await page.locator('#queue-dialog').waitFor({state:'hidden'});
+  const queue=await page.evaluate(async()=>(await window.flow.listQueues()).data.find(q=>q.onComplete==='quit'));
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].emit('unresponsive'));
+  const hung = await page.evaluate(input=>window.flow.add(input),{queueId:queue.id,url:'http://127.0.0.1:'+server.address().port+'/hung.bin'});
+  assert.equal(hung.ok,true);
+  await waitModel(page, async () => ['cancelled','countdown'].includes((await window.flow.powerInfo()).data.status), null, 6000);
+  assert.equal((await page.evaluate(()=>window.flow.powerInfo())).data.status,'cancelled');
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].emit('responsive'));
+  const result=await page.evaluate(async input=>window.flow.add(input),{queueId:queue.id,url:'http://127.0.0.1:'+server.address().port+'/demo.bin'});
+  assert.equal(result.ok,true);
+  await page.locator('#power-panel').waitFor();
+  assert.match(await page.locator('#power-message').textContent(),/Thoát FlowDM sau \d+ giây/);
+  await page.locator('#power-cancel').click();
+  await page.locator('#power-panel').waitFor({state:'hidden'});
+  assert.equal((await page.evaluate(()=>window.flow.powerInfo())).data.status,'cancelled');
+  assert.equal(await fs.readFile(result.data.path,'utf8'),'queue-finished');
+  const next = await page.evaluate(input=>window.flow.add(input),{queueId:queue.id,url:'http://127.0.0.1:'+server.address().port+'/second.bin'});
+  assert.equal(next.ok,true);
+  await page.locator('#power-panel').waitFor();
+  await page.reload();
+  await page.waitForFunction(()=>!!window.desktopUI);
+  assert.equal((await page.evaluate(()=>window.flow.powerInfo())).data.status,'cancelled');
+  await app.close();app=await launch();
+  const again=await app.firstWindow();
+  await again.locator('#queue-filter').selectOption(queue.id);
+  await again.locator('#queue-edit').click();
+  assert.equal(await again.locator('#queue-completion').inputValue(),'quit');
+  assert.equal((await again.evaluate(()=>window.flow.powerInfo())).data.status,'idle');
+});
+
 test('real queue ordering, movement, HTTP/HLS integrity, rate budget and safe power countdown', { timeout: 240000 }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-queue-transfers-')); let app;
   const direct = Buffer.alloc(256 * 1024, 39); let active = 0; let peak = 0;
@@ -100,10 +151,13 @@ test('real queue ordering, movement, HTTP/HLS integrity, rate budget and safe po
   }
   const first = await add('one.bin', queue.id), second = await add('two.bin', queue.id), third = await add('three.bin', queue.id);
   await page.locator('#queue-filter').selectOption(queue.id);
+  await openTaskMenu(page.locator(`[data-task="${third.id}"]`));
   await page.locator(`[data-task="${third.id}"]`).getByRole('button', { name: 'Lên trong hàng đợi', exact: true }).click();
   await waitModel(page, async ({ q, id }) => (await window.flow.listQueues()).data.find(queue => queue.id === q).taskIds[1] === id, { q: queue.id, id: third.id });
+  await openTaskMenu(page.locator(`[data-task="${third.id}"]`));
   await page.locator(`[data-task="${third.id}"]`).getByRole('button', { name: 'Lên trong hàng đợi', exact: true }).click();
   await waitModel(page, async ({ q, id }) => (await window.flow.listQueues()).data.find(queue => queue.id === q).taskIds[0] === id, { q: queue.id, id: third.id });
+  await openTaskMenu(page.locator(`[data-task="${second.id}"]`));
   await page.locator(`[data-queue-move="${second.id}"]`).selectOption(other.id);
   await page.waitForFunction(id => !document.querySelector(`[data-task="${id}"]`), second.id);
   const order = (await page.evaluate(() => window.flow.listQueues())).data.find(item => item.id === queue.id).taskIds;

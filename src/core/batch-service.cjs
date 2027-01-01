@@ -4,7 +4,10 @@ const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { checkedUrl, integer } = require('./policy.cjs');
 const { parseUrlList } = require('./batch-import.cjs');
+const { previewRange, previewHtml, grabFilter } = require('./batch-sources.cjs');
 const { crawlLinks } = require('./site-grabber.cjs');
+const { GrabProjects } = require('./grab-projects.cjs');
+const { OfflineReader } = require('./offline-reader.cjs');
 function fields(input, allowed) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowed.includes(key))) throw Error('Invalid batch input');
 }
@@ -17,11 +20,35 @@ function selectedUrls(urls) {
   return parsed.urls;
 }
 class BatchService extends EventEmitter {
-  constructor(manager, { crawl = crawlLinks } = {}) {
+  constructor(manager, { crawl = crawlLinks, dataDir, clock = Date.now } = {}) {
     super(); this.manager = manager; this.crawl = crawl; this.job = null; this.worker = null; this.controller = null; this.closed = false; this.submitting = false;
+    if (dataDir) this.projects = new GrabProjects(dataDir, manager, clock);
+  }
+  async init() {
+    if (!this.projects || this.projectTimer) return;
+    await this.projects.init();
+    this.projectTimer = setInterval(() => this.checkProjects(), 15000);
+    this.projectTimer.unref();
+  }
+  listProjects() { this.ready(); return this.projects.list(); }
+  saveProject(input) { this.ready(); return this.projects.save(input); }
+  removeProject(input) { this.ready(); return this.projects.remove(input); }
+  readProject(input) { this.ready(); return this.projects.read(input); }
+  checkProjects() {
+    if (this.closed || !this.projects || this.job?.status === 'running' || this.manager.configuring ||
+        ['countdown', 'dispatching'].includes(this.manager.powerInfo?.().status)) return;
+    const projectId = this.projects.due();
+    if (!projectId) return;
+    this.manager.network(() => this.startGrab({ projectId }));
   }
   ready() { if (this.closed) throw Error('Batch service is closed'); }
-  previewBatch(input) { this.ready(); fields(input, ['text']); return parseUrlList(input.text); }
+  previewBatch(input) {
+    this.ready(); fields(input, ['text', 'range', 'html']);
+    if (Object.keys(input).length !== 1) throw Error('Chọn một nguồn liên kết.');
+    if (Object.hasOwn(input, 'range')) return previewRange(input.range);
+    if (Object.hasOwn(input, 'html')) return previewHtml(input.html);
+    return parseUrlList(input.text);
+  }
   async submitBatch(input) {
     this.ready(); fields(input, ['urls', 'queueId', 'directory', 'connections']);
     if (this.submitting) throw Error('Batch submit busy');
@@ -41,27 +68,56 @@ class BatchService extends EventEmitter {
     } finally { this.submitting = false; }
   }
   listGrabs() { return this.job ? [structuredClone(this.job)] : []; }
+  async saveOffline(input, chooseFile) {
+    fields(input, ['id']);
+    const current = () => {
+      this.ready();
+      if (!this.reader || this.job?.id !== input.id || this.job.status !== 'completed' ||
+          this.job.projectId || !this.job.offlinePages) throw Error('Hãy quét thủ công lại để lưu bản đọc.');
+    };
+    current();
+    if (this.saving) throw Error('Đang lưu bản đọc khác.');
+    this.saving = true;
+    try {
+      const result = await chooseFile({ title: 'Lưu bản đọc ngoại tuyến', defaultPath: 'FlowDM-offline.html',
+        filters: [{ name: 'Trang HTML', extensions: ['html'] }] });
+      if (result.canceled) return null;
+      current();
+      return await this.reader.save(result.filePath);
+    } finally { this.saving = false; }
+  }
   publish() { const value = structuredClone(this.job); this.emit('change', value); return value; }
   startGrab(input) {
-    this.ready(); fields(input, ['seed', 'maxDepth', 'maxPages']);
-    if (this.job?.status === 'running') throw Error('Site Grabber busy');
+    this.ready();
+    if (this.job?.status === 'running' || this.projects?.running) throw Error('Site Grabber busy');
+    const projectId = input?.projectId;
+    if (projectId !== undefined) {
+      fields(input, ['projectId']);
+      if (!this.projects || this.manager.configuring) throw Error('Dự án chưa sẵn sàng.');
+      input = this.projects.begin(projectId);
+    }
+    fields(input, ['seed', 'maxDepth', 'maxPages', 'assets', 'include', 'exclude']);
+    if (input.assets !== undefined && typeof input.assets !== 'boolean') throw Error('Invalid media option');
+    const allowed = grabFilter(input);
     const seed = checkedUrl(input.seed).href;
     const maxDepth = integer(input.maxDepth ?? 2, 0, 2, 'Depth'), maxPages = integer(input.maxPages ?? 100, 1, 100, 'Pages');
     this.controller = new AbortController();
-    this.job = { id: randomUUID(), status: 'running', pages: 0, links: [], errors: [] };
+    this.reader = projectId || seed.includes('?') ? null : new OfflineReader(seed);
+    this.job = { id: randomUUID(), status: 'running', pages: 0, links: [], errors: [], ...(projectId ? { projectId } : {}) };
     const job = this.job, signal = this.controller.signal;
-    this.worker = Promise.resolve().then(() => this.runGrab(job, { seed, maxDepth, maxPages, signal }));
+    this.worker = Promise.resolve().then(() => this.runGrab(job, { seed, maxDepth, maxPages, signal, assets: input.assets }, allowed));
     this.publish(); return { id: job.id };
   }
-  async runGrab(job, options) {
+  async runGrab(job, options, allowed) {
     const links = new Map(); let bytes = 0;
     try {
-      for await (const page of this.crawl(options)) {
+      const reader = this.reader;
+      for await (const page of this.crawl(options, reader?.add.bind(reader))) {
         options.signal.throwIfAborted(); job.pages++;
         if (page.error) job.errors = [...job.errors, { message: safeError(page.error) }].slice(-100);
         for (const item of page.links || []) {
           const url = checkedUrl(item.url); url.hash = '';
-          if (url.origin !== new URL(options.seed).origin || links.has(url.href)) continue;
+          if (url.origin !== new URL(options.seed).origin || links.has(url.href) || !allowed(url)) continue;
           const size = Buffer.byteLength(url.href, 'utf8');
           if (links.size >= 1000 || bytes + size > 512 * 1024) continue;
           links.set(url.href, { url: url.href, text: String(item.text || '').slice(0, 180) }); bytes += size;
@@ -69,9 +125,18 @@ class BatchService extends EventEmitter {
         job.links = [...links.values()]; this.publish();
       }
       job.status = 'completed';
+      if (reader?.pages.length) job.offlinePages = reader.pages.length;
     } catch (error) {
+      this.reader = null;
       job.status = options.signal.aborted ? 'cancelled' : 'failed';
       if (!options.signal.aborted) job.error = safeError(error);
+    }
+    if (job.projectId) {
+      try { await this.projects.finish(job); }
+      catch {
+        this.projects.loadError = 'Không thể lưu kết quả dự án. Đã dừng lịch quét. Kiểm tra thư mục dữ liệu và mở lại ứng dụng.';
+        job.status = 'failed'; job.error = this.projects.loadError;
+      }
     }
     this.publish();
   }
@@ -80,6 +145,6 @@ class BatchService extends EventEmitter {
     if (!this.job || input.id !== this.job.id) throw Error('Grab not found');
     this.controller?.abort(); await this.worker; return structuredClone(this.job);
   }
-  async close() { this.closed = true; this.controller?.abort(); await this.worker; }
+  async close() { this.closed = true; clearInterval(this.projectTimer); this.controller?.abort(); await this.worker; this.reader = null; await this.projects?.writes; }
 }
 module.exports = { BatchService, selectedUrls };

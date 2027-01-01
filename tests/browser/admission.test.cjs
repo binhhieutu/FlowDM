@@ -2,6 +2,23 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { createBrowserAdmission } = require('../../src/browser/admission.cjs');
+test('only accept nonresumable browser files that can fit in one HTTP quota period', async t => {
+  const maxBytes = 1024 ** 2;
+  const server = http.createServer((req,res)=>{
+    if (req.url === '/unknown') return res.writeHead(200).end('a');
+    if (req.url === '/plain' || req.url === '/fits') return res.writeHead(200, {'Content-Length':req.url==='/fits' ? maxBytes : maxBytes + 1}).end('a');
+    const etag = req.url === '/weak' ? 'W/"file"' : '"file"';
+    res.writeHead(206, {'Content-Range':'bytes 0-0/'+(maxBytes+1), ...(req.url==='/none'?{}:{ETag:etag})}).end('a');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const base='http://127.0.0.1:'+server.address().port;
+  const added=[];
+  const admit=createBrowserAdmission({maxBytes:maxBytes*2, preferenceInfo:()=>({settings:{categories:{enabled:false},quota:{maxBytes}}}),add:task=>added.push(task)});
+  for (const path of ['/unknown','/plain','/weak','/none']) await assert.rejects(admit({url:base+path}),/quota/i);
+  for (const path of ['/fits','/strong']) await admit({url:base+path});
+  assert.deepEqual(added.map(t=>t.url),[base+'/fits',base+'/strong']);
+});
 test('browser ownership ACK requires an accessible non-login response before queueing', async t => {
   const server = http.createServer((req, res) => {
     if (req.url === '/auth' && req.headers.cookie !== 'session=ok') { res.writeHead(401).end(); return; }

@@ -23,7 +23,11 @@ async function atomicJournal(filename, tasks, version = 2, metadata = {}) {
   let created = false;
   try {
     const handle = await fs.open(temporary, 'wx', 0o600); created = true;
-    try { await handle.writeFile(JSON.stringify({ version, tasks, ...(version >= 7 ? { queues: metadata.queues } : {}) })); await handle.sync(); } finally { await handle.close(); }
+    try {
+      const quota = version >= 8 && metadata.httpQuota ? { httpQuota: metadata.httpQuota } : {};
+      await handle.writeFile(JSON.stringify({ version, tasks, ...(version >= 7 ? { queues: metadata.queues } : {}), ...quota }));
+      await handle.sync();
+    } finally { await handle.close(); }
     await replaceJournal(temporary, filename);
   } catch (error) {
     if (created) await fs.unlink(temporary).catch(cleanup => { if (cleanup.code !== 'ENOENT') error.cleanupCode = cleanup.code || 'CLEANUP_FAILED'; });

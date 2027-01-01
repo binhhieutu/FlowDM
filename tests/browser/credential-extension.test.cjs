@@ -237,7 +237,7 @@ function firefoxCapture({ reply = 'ok', cancelWorks = true } = {}) {
 test('Firefox automatic transfer keeps the browser running until durable ACK and verifies cancellation', async () => {
   const f = firefoxCapture();
   assert.deepEqual(await Promise.all([f.capture.automatic({ ...f.item }), f.capture.automatic({ ...f.item })]), [true, false]);
-  assert.deepEqual(f.calls, ['search', 'native:add', 'search', 'cancel', 'search']);
+  assert.deepEqual(f.calls, ['search', 'search', 'native:add', 'search', 'cancel', 'search']);
   assert.equal(f.messages[0].payload.filename, 'file.bin');
   assert.equal(f.messages[0].payload.headers.Cookie, 'session=current');
   assert.equal(f.messages.length, 1);

@@ -24,12 +24,12 @@ function attributes(tag) {
   }
   return result;
 }
-function tokenize(html) {
-  const tokens = []; let offset = 0;
+function* tokenize(html) {
+  let offset = 0;
   while (offset < html.length) {
     const start = html.indexOf('<', offset);
-    if (start < 0) { tokens.push({ text: html.slice(offset) }); break; }
-    if (start > offset) tokens.push({ text: html.slice(offset, start) });
+    if (start < 0) { yield { text: html.slice(offset) }; break; }
+    if (start > offset) yield { text: html.slice(offset, start) };
     if (html.startsWith('<!--', start)) { const end = html.indexOf('-->', start + 4); offset = end < 0 ? html.length : end + 3; continue; }
     let end = start + 1, quote = null;
     for (; end < html.length; end++) {
@@ -48,11 +48,10 @@ function tokenize(html) {
       const pattern = new RegExp('</' + name + '\\s*>', 'gi'); pattern.lastIndex = offset;
       const close = pattern.exec(html); offset = close ? pattern.lastIndex : html.length; continue;
     }
-    tokens.push({ name, closing, attributes: closing ? {} : attributes(raw) });
+    yield { name, closing, attributes: closing ? {} : attributes(raw) };
   }
-  return tokens;
 }
-function extractLinks(html, pageUrl) {
+function collectCandidates(html, pageUrl, assets) {
   const candidates = []; let current = null, base = pageUrl, hasBase = false, templateDepth = 0, protectedPage = false;
   const finish = () => { if (current) { candidates.push(current); current = null; } };
   for (const token of tokenize(html)) {
@@ -67,17 +66,41 @@ function extractLinks(html, pageUrl) {
       try { base = value === null ? null : canonicalUrl(new URL(value, pageUrl).href); } catch { base = null; }
     }
     if (token.name === 'a' && Object.hasOwn(attrs, 'href')) { finish(); current = { href: attrs.href, text: '' }; }
+    if (assets && ['img', 'audio', 'video', 'source'].includes(token.name) && attrs.src) {
+      candidates.push({ href: attrs.src, text: attrs.alt || attrs.title || '', asset: true });
+    }
   }
   finish();
+  return { candidates, base, protectedPage };
+}
+function extractImportLinks(html, maxLinks, maxBytes) {
+  const { candidates, base, protectedPage } = collectCandidates(html, undefined, false);
+  if (protectedPage) throw Error('Tệp HTML có biểu mẫu mật khẩu. Hãy dùng danh sách liên kết đã xuất.');
+  if (candidates.length > maxLinks) throw Error('Tệp HTML vượt quá 1.000 liên kết.');
+  const urls = []; let bytes = 0;
+  for (const candidate of candidates) {
+    const href = decode(candidate.href, true);
+    if (!href || href.length > 32768 || /[\x00-\x1f\x7f]/.test(href)) continue;
+    let url;
+    try { url = canonicalUrl(base ? new URL(href, base).href : href); }
+    catch { continue; }
+    bytes += Buffer.byteLength(url) + (urls.length ? 1 : 0);
+    if (bytes > maxBytes) throw Error('Danh sách liên kết đã giải mã vượt quá 512 KiB.');
+    urls.push(url);
+  }
+  return urls;
+}
+function extractLinks(html, pageUrl, { assets = false } = {}) {
+  const { candidates, base, protectedPage } = collectCandidates(html, pageUrl, assets);
   const origin = new URL(pageUrl).origin, seen = new Set(), links = [];
   for (const candidate of candidates) {
     const href = decode(candidate.href, true); if (href === null || href.length > 32768) continue;
     try {
       const absolute = base === null ? canonicalUrl(href) : canonicalUrl(new URL(href, base).href);
       if (new URL(absolute).origin !== origin || seen.has(absolute)) continue;
-      seen.add(absolute); links.push({ url: absolute, text: decode(candidate.text).replace(/\s+/g, ' ').trim().slice(0, 180) });
+      seen.add(absolute); links.push({ url: absolute, text: decode(candidate.text).replace(/\s+/g, ' ').trim().slice(0, 180), ...(candidate.asset ? { asset: true } : {}) });
     } catch { /* Unsupported or malformed links are not candidates. */ }
   }
   return { links, protectedPage };
 }
-module.exports = { extractLinks };
+module.exports = { extractLinks, extractImportLinks, tokenize, decode };

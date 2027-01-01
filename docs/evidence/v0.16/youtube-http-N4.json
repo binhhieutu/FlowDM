@@ -1,0 +1,30 @@
+{
+  "at": "2027-01-01T10:48:41.805Z",
+  "source": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+  "appVersion": "0.16.0",
+  "packaged": true,
+  "connections": 4,
+  "downloadMilliseconds": 15153,
+  "bytes": 635506,
+  "sha256": "8ebc80ff00a9f3a81108294b9a88454f383d579adb45bd6bb15aa6cfa28608d1",
+  "duration": 19.063583,
+  "streams": [
+    {
+      "type": "video",
+      "codec": "h264",
+      "width": 320,
+      "height": 240
+    },
+    {
+      "type": "audio",
+      "codec": "aac"
+    }
+  ],
+  "decodedBeginningAndEnd": true,
+  "wholeFileDecoded": true,
+  "proxyMode": "http",
+  "authenticated": true,
+  "tunnels": 8,
+  "youtube": 1,
+  "cdn": 7
+}

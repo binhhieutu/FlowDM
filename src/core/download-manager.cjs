@@ -16,13 +16,18 @@ const { downloadExternal, inspectMedia } = require('../media/external.cjs');
 const { validateSelection } = require('../media/catalog.cjs');
 const { MediaCatalogService, playlistFilename } = require('./media-catalog-service.cjs');
 const { assessHttpResume } = require('./http-resume.cjs');
+const syncIdentity = require('./sync-identity.cjs');
 const { prepareSourceReplacement } = require('./source-refresh.cjs');
 const { prepareHeaderRebind } = require('./header-rebind.cjs');
+const properties = require('./task-properties.cjs');
+const liveRate = require('./live-rate.cjs');
 const { QueueCoordinator } = require('./queue-manager.cjs');
 const { effectiveQueueRate } = require('./queue-scheduler.cjs');
 const { PowerActionController, SystemPowerAdapter } = require('./power-actions.cjs');
 
 const { Preferences } = require('./preferences.cjs');
+const { taskHost, requiresPause, connectionCeiling, effectiveRate } = require('./transfer-limits.cjs');
+const { HttpQuota, quotaMessage } = require('./http-quota.cjs');
 const { categoryDestination } = require('./categories.cjs');
 const { findDuplicate } = require('./clipboard-policy.cjs');
 const { scanFile } = require('../tools/post-download.cjs');
@@ -40,10 +45,10 @@ class DownloadManager extends EventEmitter {
     super();
     if (![dataDir, downloadDir].every(value => typeof value === 'string' && path.isAbsolute(value))) throw Error('Data and download directories must be absolute');
     this.dataDir = path.resolve(dataDir); this.downloadDir = path.resolve(downloadDir);
-    this.maxConcurrent = integer(maxConcurrent, 1, 16, 'Concurrent downloads');
-    this.maxPerHost = integer(maxPerHost, 1, 16, 'Per-host downloads');
+    integer(maxConcurrent, 1, 16, 'Concurrent downloads');
+    integer(maxPerHost, 1, 16, 'Per-host downloads');
     this.maxBytes = integer(maxBytes, 1, Number.MAX_SAFE_INTEGER, 'Size limit');
-    this.preferences = new Preferences(this.dataDir, this.downloadDir); this.proxy = null; this.ftpSecrets = new Map(); this.scanOperations = new Map();
+    this.preferences = new Preferences(this.dataDir, this.downloadDir, { maxConcurrent, maxPerHost }); this.proxy = null; this.ftpSecrets = new Map(); this.scanOperations = new Map();
     if (typeof externalDownloader !== 'function') throw Error('External media downloader must be a function');
     this.externalDownloader = externalDownloader;
     if (typeof mediaInspector !== 'function') throw Error('Media inspector must be a function');
@@ -52,6 +57,7 @@ class DownloadManager extends EventEmitter {
     this.journal = path.join(this.dataDir, 'downloads.json');
     this.persistence = Promise.resolve(); this.mutations = Promise.resolve(); this.closed = false; this.initialized = false;
     if (typeof clock !== 'function') throw Error('Scheduler clock must be a function');
+    this.httpQuota = new HttpQuota(clock, () => this.preferences.value.quota);
     this.powerController = new PowerActionController({ adapter: powerAdapter, ...(monotonicClock ? { monotonicNow: monotonicClock } : {}), beforeDispatch: intent => this._mutate(() => { this._ready(); return this.queueState.beforePowerDispatch(intent); }) });
     this.powerController.on('state', value => this.emit('power', value));
     this.queueState = new QueueCoordinator(this, { clock, powerController: this.powerController });
@@ -67,6 +73,7 @@ class DownloadManager extends EventEmitter {
     try { saved = JSON.parse(await fs.readFile(this.journal, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw Error(`Cannot read download journal: ${error.message}`); }
     if (saved) {
       if (![1, 2, 3, 4, 5, 6, 7, 8].includes(saved.version) || !Array.isArray(saved.tasks)) throw Error('Unsupported download journal');
+      this.httpQuota.restore(saved.httpQuota);
       for (const task of saved.tasks) this._validateStored(task, saved.version);
       const restoredTasks = this.queueState.load(saved);
       if (saved.version < 8) await backupJournal(this.journal, saved.version);
@@ -89,6 +96,8 @@ class DownloadManager extends EventEmitter {
   _validateStored(task, version = 6) {
     if (!task || !/^[a-f0-9-]{36}$/.test(task.id) || !STATES.includes(task.status) || !path.isAbsolute(task.path) || path.basename(task.path) !== task.filename) throw Error('Invalid download journal task');
     const storedUrl = version < 8 ? checkedUrl(task.url) : checkedDownloadUrl(task.url);
+    if (task.syncPin !== undefined) syncIdentity.validatePin(task);
+    if (task.description !== undefined) properties.description(task.description);
     if (version >= 8 && (['ftp:', 'ftps:'].includes(storedUrl.protocol) !== (task.mediaType === 'ftp'))) throw Error('Journal protocol and type mismatch');
     if (task.mediaType !== undefined && !['direct', 'hls', 'dash', 'youtube', ...(version >= 8 ? ['ftp'] : [])].includes(task.mediaType)) throw Error('Invalid journal media type');
     if (task.selection !== undefined) {
@@ -114,9 +123,16 @@ class DownloadManager extends EventEmitter {
     if ((!task.mediaType || task.mediaType === 'direct') && task.totalBytes !== null && task.segments.length && task.segments.every(segment => segment.end !== null) && next !== task.totalBytes) throw Error('Invalid journal segment coverage');
   }
 
-  list() { return clone([...this.tasks.values()]); }
+  list() {
+    const snapshot = clone([...this.tasks.values()]);
+    if (!this.preferences.value.quota.maxBytes) return snapshot;
+    return snapshot.map(task => task.status === 'queued' && this.httpQuota.blocked(task)
+      ? { ...task, quotaBlocked: true, error: quotaMessage } : task);
+  }
+  get maxConcurrent() { return this.preferences.value.limits.maxConcurrent; }
+  get maxPerHost() { return this.preferences.value.limits.maxPerHost; }
   network(operation) { return withProxy(this.proxy?.url ?? null, operation); }
-  preferenceInfo() { return { settings: this.preferences.snapshot(), proxy: this.proxy ? { ...this.proxy.configInfo } : null }; }
+  preferenceInfo() { return { settings: this.preferences.snapshot(), quota: this.httpQuota.info(), proxy: this.proxy ? { ...this.proxy.configInfo } : null }; }
   configure(input) {
     this.cancelPower();
     return this._mutate(async () => {
@@ -125,11 +141,19 @@ class DownloadManager extends EventEmitter {
       const settings = input.settings === undefined ? this.preferences.snapshot() : this.preferences.validate(input.settings);
       const changeProxy = Object.hasOwn(input, 'proxy');
       if (changeProxy && (this.running.size || this.mediaCatalog.operations.size)) throw Error('Pause all downloads and inspections before changing proxy');
-      const replacement = changeProxy && input.proxy !== null ? await createProxy(input.proxy) : null;
-      try { if (input.settings !== undefined) await this.preferences.update(settings); }
-      catch (error) { await replacement?.close(); throw error; }
-      if (changeProxy) { const previous = this.proxy; this.proxy = replacement; await previous?.close(); }
-      this.emit('preferences', this.preferenceInfo()); this._notify(); this._pump(); return this.preferenceInfo();
+      if (this.running.size && requiresPause(this.preferences.value.limits, settings.limits))
+        throw Error('Tạm dừng tất cả lượt tải trước khi đổi tốc độ tổng, số lượt khi đang giới hạn tốc độ hoặc quy tắc máy chủ.');
+      if (this.running.size && JSON.stringify(settings.quota) !== JSON.stringify(this.preferences.value.quota))
+        throw Error('Tạm dừng tất cả lượt tải trước khi đổi hạn mức HTTP.');
+      // A scheduled job must not slip in with the old rates while the new preferences are being saved.
+      this.configuring = true;
+      try {
+        const replacement = changeProxy && input.proxy !== null ? await createProxy(input.proxy) : null;
+        try { if (input.settings !== undefined) await this.preferences.update(settings); }
+        catch (error) { await replacement?.close(); throw error; }
+        if (changeProxy) { const previous = this.proxy; this.proxy = replacement; await previous?.close(); }
+        this.emit('preferences', this.preferenceInfo()); this._notify(); return this.preferenceInfo();
+      } finally { this.configuring = false; this._pump(); }
     });
   }
   _validateFtpCredentials(value) {
@@ -141,7 +165,7 @@ class DownloadManager extends EventEmitter {
   }
   allowDirect(id) {
     this.cancelPower();
-    return this._mutate(async () => { this._ready(); const task = this._require(id); if (!['paused', 'failed', 'queued'].includes(task.status) || this.running.has(id)) throw Error('Pause before changing route'); task.requiresProxy = false; await this._persist(); return clone(task); });
+    return this._mutate(async () => { this._ready(); const task = this._require(id); syncIdentity.guardSource(task); if (!['paused', 'failed', 'queued'].includes(task.status) || this.running.has(id)) throw Error('Pause before changing route'); task.requiresProxy = false; await this._persist(); return clone(task); });
   }
   _authorizeTaskRoute(task) { if (task.requiresProxy && !this.proxy) throw Error('Proxy session is missing. Configure it again or explicitly allow direct transfer.'); }
   async _verifyScanTarget(task, signal) {
@@ -234,9 +258,10 @@ class DownloadManager extends EventEmitter {
     if (signature !== this.lastQueueSignature) { this.lastQueueSignature = signature; this.emit('queues', queues); }
   }
   _persist() {
-    const snapshot = this.list();
+    const snapshot = clone([...this.tasks.values()]);
     const queues = this.queueState.snapshot();
-    const write = this.persistence.catch(() => {}).then(() => atomicJournal(this.journal, snapshot, 8, { queues }));
+    const httpQuota = this.httpQuota.ledger;
+    const write = this.persistence.catch(() => {}).then(() => atomicJournal(this.journal, snapshot, 8, { queues, httpQuota }));
     this.persistence = write; return write;
   }
   _mutate(operation) {
@@ -249,31 +274,42 @@ class DownloadManager extends EventEmitter {
   async inspectMedia(input) { this._ready(); const result = await this.network(() => this.mediaCatalog.inspect(input)); this._ready(); return result; }
   async addPlaylist(input) {
     this._ready();
-    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['catalogId', 'entryIds', 'connections', 'speedLimit', 'directory', 'queueId'].includes(key))) throw Error('Invalid playlist options');
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['catalogId', 'entryIds', 'connections', 'speedLimit', 'directory', 'queueId', 'startAt', 'description', 'startPaused'].includes(key))) throw Error('Invalid playlist options');
+    properties.prepareAdd(input);
     const entries = this.mediaCatalog.playlist(input.catalogId, input.entryIds);
     integer(input.connections ?? 4, 1, 16, 'Connections'); integer(input.speedLimit ?? 0, 0, Number.MAX_SAFE_INTEGER, 'Speed limit');
     const created = [], errors = [];
     for (const entry of entries) {
-      try { created.push(await this.add({ url: entry.url, mediaType: 'youtube', filename: playlistFilename(entry), connections: input.connections, speedLimit: input.speedLimit, directory: input.directory, queueId: input.queueId })); }
+      try { created.push(await this.add({ url: entry.url, mediaType: 'youtube', filename: playlistFilename(entry), connections: input.connections, speedLimit: input.speedLimit, directory: input.directory, queueId: input.queueId, startPaused: input.startPaused, startAt: input.startAt, description: input.description })); }
       catch (error) { errors.push({ id: entry.id, error: this._safeError(error) }); }
     }
     return { created, errors };
   }
 
-  add(input) {
-    this.cancelPower();
+  add(input, beforeAdmission = null) {
+    if (!beforeAdmission) this.cancelPower();
     return this._mutate(async () => {
       this._ready();
-      const options = inputOptions(input, this.downloadDir);
+      const syncPin = beforeAdmission?.();
+      const options = inputOptions(properties.prepareAdd(input), this.downloadDir);
         if (input.checkDuplicate && this.preferences.value.duplicateWarnings && !input.allowDuplicate && findDuplicate({ url: options.url, mediaType: options.mediaType, selection: options.selection }, this.list())) throw Error('DUPLICATE: Liên kết và định dạng đã có. Bật cho phép bản tải trùng để tiếp tục.');
       this.queueState.require(input.queueId ?? 'default');
       const selected = options.selection === undefined ? null : this.mediaCatalog.resolve({ url: options.url, mediaType: options.mediaType, selection: options.selection, catalogId: input.catalogId });
       if (selected) options.filename = `${path.parse(options.filename).name}.${selected.extension}`;
-      const category = categoryDestination({ filename: options.filename, mime: input.mime, ...this.preferences.value.categories, directory: input.directory });
+      const category = categoryDestination({ filename: options.filename, mime: input.mime, url: options.url, ...this.preferences.value.categories, directory: input.directory });
         if (category.directory) options.directory = category.directory;
         const destination = await uniqueDestination(options.directory, options.filename, new Set(this.list().map(task => task.path.toLowerCase())));
       const task = { id: crypto.randomUUID(), url: options.url, ...destination, status: 'queued', totalBytes: null, downloadedBytes: 0, speed: 0, error: null, connections: options.connections, segments: [], createdAt: new Date().toISOString(), startAt: options.startAt, speedLimit: options.speedLimit, finalUrl: null, sha256: null, validator: null, ranges: false, requiresHeaders: Object.keys(options.headers).length > 0 };
       task.mediaType = options.mediaType;
+      if (syncPin) {
+        // Revalidate after the async destination lookup and immediately before admission.
+        beforeAdmission();
+        task.syncPin = clone(syncPin);
+        syncIdentity.validatePin(task);
+        syncIdentity.guardRoute(this, task);
+      }
+      if (input.startPaused) task.status = 'paused';
+      if (input.description !== undefined) task.description = properties.description(input.description);
         if (category.category) task.category = category.category;
         if (this.proxy) task.requiresProxy = true;
         if (task.mediaType === 'ftp' && input.ftpCredentials) { this._validateFtpCredentials(input.ftpCredentials); task.requiresFtpCredentials = true; this.ftpSecrets.set(task.id, structuredClone(input.ftpCredentials)); }
@@ -294,6 +330,13 @@ class DownloadManager extends EventEmitter {
   }
 
   pause(id) { this.cancelPower(); return this._mutate(() => this._pause(id)); }
+  editTask(id, patch) { this.cancelPower(); return this._mutate(() => properties.editTask(this, id, patch)); }
+  setSpeedLimit(id, value) { return this._mutate(() => liveRate.setSpeedLimit(this,id,value)); }
+  async bindHttpCredentials(id, credentials) {
+    const task = this._require(id);
+    if (!['direct', 'hls'].includes(task.mediaType || 'direct')) throw Error('Chỉ dùng tài khoản HTTP cho tệp trực tiếp và HLS.');
+    return this.rebindHeaders(id, properties.basicHeaders(credentials));
+  }
   async _commitConnections(task, connections) {
     this._ready(); const previous = task.connections; task.connections = connections;
     try { await this._persist(); } catch (error) { task.connections = previous; throw error; }
@@ -303,6 +346,8 @@ class DownloadManager extends EventEmitter {
     return this._mutate(async () => {
       this._ready(); const connections = integer(value, 1, 16, 'Connections'); const task = this._require(id);
       if (!['queued', 'downloading', 'paused', 'failed'].includes(task.status)) throw Error('This download cannot change connections');
+      const ceiling = connectionCeiling(this.preferences.value.limits, taskHost(task.url));
+      if (connections > ceiling) throw Error('Quy tắc máy chủ cho phép tối đa ' + ceiling + ' kết nối mỗi lượt tải.');
       if (task.connections === connections) return clone(task);
       if (task.mediaType === 'ftp' && connections !== 1) throw Error('FTP supports one passive connection');
       const runtime = this.running.get(id);
@@ -321,18 +366,20 @@ class DownloadManager extends EventEmitter {
       this._notify(); return clone(task);
     });
   }
-  prepareHeaderRebind(id, headers, options) { return this._mutate(() => { this._ready(); this._authorizeTaskRoute(this._require(id)); return this.network(() => prepareHeaderRebind(this, id, headers, options)); }); }
+  prepareHeaderRebind(id, headers, options) { return this._mutate(() => { this._ready(); const task = this._require(id); syncIdentity.guardSource(task); this._authorizeTaskRoute(task); return this.network(() => prepareHeaderRebind(this, id, headers, options)); }); }
   rebindHeaders(id, headers, options) { return this.prepareHeaderRebind(id, headers, options).then(prepared => prepared.commit()); }
   refreshSource(id, input) {
     this.cancelPower();
     return this._mutate(async () => {
       this._ready(); const task = this._require(id);
       if (!['paused', 'failed'].includes(task.status) || this.running.has(id)) throw Error('Pause the download before updating its source');
+      syncIdentity.guardSource(task);
       this._authorizeTaskRoute(task);
       const previousHeaders = this.secrets.get(id);
       const prepared = await this.network(() => prepareSourceReplacement({ task: clone(task), input, previousHeaders, checkpointDir: this._mediaDirectory(id), maxBytes: this.maxBytes, signal: AbortSignal.timeout(30000), externalValidator: require('../media/external.cjs').validateExternalReplacement }));
       this._ready();
       const updated = { ...task, url: prepared.url, status: 'paused', error: null, speed: 0, requiresHeaders: Object.keys(prepared.headers).length > 0 };
+      if (prepared.finalUrl) updated.finalUrl = prepared.finalUrl;
       if (prepared.checkpointSourceHash) updated.media = { ...task.media, checkpointSourceHash: prepared.checkpointSourceHash };
       this.tasks.set(id, updated); this.secrets.set(id, prepared.headers);
       try { await this._persist(); }
@@ -359,6 +406,7 @@ class DownloadManager extends EventEmitter {
   async _resume(id) {
     this._ready(); const task = this._require(id);
     if (!['paused', 'failed'].includes(task.status)) return clone(task);
+    syncIdentity.guardRoute(this, task);
     if (await this._recoverPublished(task)) { await this._persist(); this._notify(); return clone(task); }
     if (task.requiresHeaders && !this.secrets.has(id)) throw Error('Request headers are not persisted. Reconnect the browser session for this download before resuming.');
     if (task.requiresProxy && !this.proxy) throw Error('Proxy session is missing. Configure it again or explicitly allow direct transfer.');
@@ -373,7 +421,7 @@ class DownloadManager extends EventEmitter {
     await this._pause(id);
     if (task.status === 'completed') return clone(task);
     task.status = 'canceled';
-    this.ftpSecrets.delete(id);
+    this.ftpSecrets.delete(id); this.secrets.delete(id);
     await fs.unlink(this._partial(id)).catch(error => { if (error.code !== 'ENOENT') throw error; });
     await this._clearCheckpoint(task);
     await this._persist(); this._notify(); return clone(task);
@@ -404,11 +452,11 @@ class DownloadManager extends EventEmitter {
     await Promise.all(closing.map(([, runtime]) => runtime.promise));
     await Promise.allSettled([...this.scanOperations.values()].map(operation => operation.promise));
     if (this.initialized) await this._persist();
-    await this.proxy?.close(); this.ftpSecrets.clear();
+    this.secrets.clear(); this.ftpSecrets.clear(); await this.proxy?.close();
   }
 
   _pump() {
-    if (this.closed || !this.initialized || this.queueState.blocked || this.queueTick) return;
+    if (this.closed || !this.initialized || this.configuring || this.queueState.blocked || this.queueTick) return;
     const decision = this.queueState.evaluate();
     if (this.queueError || decision.queueTransitions.length || decision.pauseIds.length || decision.runnableIds.some(id => this.tasks.get(id)?.queueHold)) {
       if (Date.now() < this.queueRetryAt) return;
@@ -419,13 +467,16 @@ class DownloadManager extends EventEmitter {
       const task = this.tasks.get(id); if (!task || this.running.has(id)) continue;
       if (this.running.size >= this.maxConcurrent) break;
       if (task.status !== 'queued' || this.pendingAdds.has(task.id)) continue;
+      if (this.httpQuota.blocked(task)) continue;
       const queue = this.queueState.require(task.queueId);
       const slots = queue.speedLimit ? Math.min(queue.concurrency, queue.speedLimit) : queue.concurrency;
       if ([...this.running.keys()].filter(taskId => this.tasks.get(taskId)?.queueId === queue.id).length >= slots) continue;
-      const host = new URL(task.url).host;
+      const host = taskHost(task.url);
       if ([...this.running.values()].filter(runtime => runtime.host === host).length >= this.maxPerHost) continue;
-      const runtime = { controller: new AbortController(), host, transferred: 0, began: Date.now(), lastEvent: 0, speedLimit: effectiveQueueRate(queue, task) };
-      task.status = 'downloading'; this.running.set(task.id, runtime);
+      const limits = this.preferences.value.limits;
+      const runtime = { controller: new AbortController(), host, transferred: 0, began: Date.now(), lastEvent: 0,
+        speedLimit: effectiveRate(limits, effectiveQueueRate(queue, task)), connectionCeiling: connectionCeiling(limits, host) };
+      task.status = 'downloading'; task.error = null; this.running.set(task.id, runtime);
       if (this.proxy) task.requiresProxy = true;
         runtime.promise = this.network(() => this._run(task, runtime)).finally(() => {
         this.running.delete(task.id); this._notify();
@@ -439,13 +490,21 @@ class DownloadManager extends EventEmitter {
   async _prepare(task, runtime) {
     if (task.mediaType === 'hls') return this._prepareHls(task, runtime);
     if (['dash', 'youtube'].includes(task.mediaType)) return this._prepareExternal(task, runtime);
-    await preflightPublication(task.path);
     const headers = this.secrets.get(task.id) || {};
-    const metadata = await probe(task.url, headers, runtime.controller.signal, this.maxBytes);
+    const metadata = await probe(task.url, headers, runtime.controller.signal, runtime.maxBytes, { allowRedirects: !task.syncPin });
+    if (task.syncPin) {
+      const identity = syncIdentity.responseSignature({
+        [metadata.validator?.type === 'etag' ? 'etag' : 'last-modified']:metadata.validator?.value,
+        'content-type':metadata.contentType
+      }, metadata.total);
+      if (identity !== task.syncPin.signature) throw Error('Tệp đồng bộ đã thay đổi sau khi kiểm tra. Hủy lượt này và kiểm tra lại.');
+    }
     const resume = task.downloadedBytes > 0;
     if (resume) {
       const assessment = assessHttpResume({ saved: task, probed: metadata });
       if (!assessment.allowed) throw Error(assessment.reason);
+      // Entity tags identify a representation of one resource, not every URL at its origin.
+      if ((task.finalUrl || task.url) !== metadata.finalUrl) throw Error('Remote resource URL changed. Existing bytes were preserved. Refresh the source explicitly.');
     }
     if (resume) {
       try {
@@ -457,7 +516,7 @@ class DownloadManager extends EventEmitter {
     const ranges = metadata.ranges && metadata.validator?.type === 'etag';
     if (!resume) {
       await fs.unlink(this._partial(task.id)).catch(error => { if (error.code !== 'ENOENT') throw error; });
-      task.segments = plan(metadata.total, metadata.validator?.type === 'etag' ? task.connections : 1, ranges);
+      task.segments = plan(metadata.total, metadata.validator?.type === 'etag' ? Math.min(task.connections, runtime.connectionCeiling) : 1, ranges);
       task.downloadedBytes = 0;
     }
     task.sha256 = null;
@@ -471,7 +530,9 @@ class DownloadManager extends EventEmitter {
   async _run(task, runtime) {
     let handle;
     try {
+      syncIdentity.guardRoute(this, task);
       if (await this._recoverPublished(task)) { await this._persist(); return; }
+      if (task.mediaType !== 'hls') await this._preparePublication(task, runtime);
       const prepared = task.mediaType === 'ftp' ? { ftp: true } : await this._prepare(task, runtime); handle = prepared.handle;
       if (prepared.ftp) await this._transferFtp(task, runtime);
       else if (prepared.external) await this._transferExternal(task, runtime);
@@ -479,6 +540,10 @@ class DownloadManager extends EventEmitter {
       else await this._transfer(task, prepared.headers, handle, runtime);
       if (runtime.persistenceError) throw runtime.persistenceError;
       if (runtime.controller.signal.aborted || task.status !== 'downloading') return;
+      if (runtime.quotaBlocked && task.downloadedBytes < task.totalBytes) {
+        task.status = 'queued'; task.speed = 0;
+        await this._persist(); return;
+      }
       if (task.totalBytes !== null && task.downloadedBytes !== task.totalBytes) throw Error('Incomplete download byte count');
       if (handle) { await handle.sync(); await handle.close(); handle = null; }
       task.sha256 = await hashFile(this._partial(task.id));
@@ -486,12 +551,11 @@ class DownloadManager extends EventEmitter {
       const scanner = this.preferences.value.scanner.enabled ? clone(this.preferences.value.scanner) : null;
       if (scanner) task.postScan = { status: 'pending' };
       await this._persist();
-      await publish(this._partial(task.id), task.path);
-      this.ftpSecrets.delete(task.id);
+      await publish(this._partial(task.id), task.path, runtime.publication);
+      this.ftpSecrets.delete(task.id); this.secrets.delete(task.id);
       await this._clearCheckpoint(task);
       task.totalBytes = task.downloadedBytes; task.status = 'completed'; task.error = null; task.speed = 0;
       if (scanner) { task.postScan = { status: 'running' }; await this._persist(); this._notify(); task.postScan = await scanFile(task.path, scanner, { signal: runtime.controller.signal }).catch(() => ({ status: 'failed', error: 'Scan could not start' })); }
-      this.ftpSecrets.delete(task.id);
       await this._persist();
     } catch (error) {
       if (task.status === 'downloading') {
@@ -506,16 +570,22 @@ class DownloadManager extends EventEmitter {
     await fs.unlink(this._partial(task.id)).catch(error => { if (error.code !== 'ENOENT') throw error; });
     await this._clearCheckpoint(task);
     task.status = 'completed'; task.totalBytes = task.downloadedBytes; task.error = null; task.speed = 0;
+    this.secrets.delete(task.id); this.ftpSecrets.delete(task.id);
     if (['pending', 'running'].includes(task.postScan?.status)) task.postScan = { status: 'failed', error: 'Scan interrupted; run it again explicitly' };
     return true;
   }
 
+  async _preparePublication(task, runtime) {
+    runtime.publication = await preflightPublication(task.path);
+    runtime.maxBytes = Math.min(this.maxBytes, runtime.publication?.maxFileBytes ?? this.maxBytes);
+    if (task.totalBytes > runtime.maxBytes) throw Error('Tệp quá lớn cho hệ thống tệp đích.');
+  }
+
   async _transferFtp(task, runtime) {
     if (this.proxy) throw Error('FTP through proxy is not supported; direct fallback is refused');
-    await preflightPublication(task.path);
     let persistence = Promise.resolve();
     try {
-      await downloadFtp({ url: task.url, partialPath: this._partial(task.id), startOffset: task.downloadedBytes, ...(task.ftpIdentity ? { expectedIdentity: task.ftpIdentity } : {}), credentials: this.ftpSecrets.get(task.id), signal: runtime.controller.signal, maxBytes: this.maxBytes, speedLimit: runtime.speedLimit,
+      await downloadFtp({ url: task.url, partialPath: this._partial(task.id), startOffset: task.downloadedBytes, ...(task.ftpIdentity ? { expectedIdentity: task.ftpIdentity } : {}), credentials: this.ftpSecrets.get(task.id), signal: runtime.controller.signal, maxBytes: runtime.maxBytes, speedLimit: runtime.speedLimit,
         onProgress: progress => {
           task.ftpIdentity = clone(progress.identity); task.totalBytes = progress.totalBytes; task.downloadedBytes = progress.downloadedBytes;
           task.segments = [{ index: 0, start: 0, end: progress.totalBytes - 1, received: progress.downloadedBytes }]; task.activeConnections = 1;
@@ -531,7 +601,7 @@ class DownloadManager extends EventEmitter {
       const destination = await uniqueDestination(path.dirname(task.path), `${path.parse(task.filename).name}${playlist.extension}`, new Set(this.list().filter(item => item.id !== task.id).map(item => item.path.toLowerCase())));
       task.path = destination.path; task.filename = destination.filename;
     }
-    await preflightPublication(task.path);
+    await this._preparePublication(task, runtime);
     const checkpointDir = await this._prepareCheckpoint(task);
     await fs.unlink(this._partial(task.id)).catch(error => { if (error.code !== 'ENOENT') throw error; });
     if (task.media?.resumePolicy !== 'checkpoint') task.downloadedBytes = 0;
@@ -544,7 +614,6 @@ class DownloadManager extends EventEmitter {
   }
 
   async _prepareExternal(task) {
-    await preflightPublication(task.path);
     await this._prepareCheckpoint(task);
     await fs.unlink(this._partial(task.id)).catch(error => { if (error.code !== 'ENOENT') throw error; });
     if (task.media?.resumePolicy !== 'checkpoint') task.downloadedBytes = 0;
@@ -558,7 +627,7 @@ class DownloadManager extends EventEmitter {
   async _transferExternal(task, runtime) {
     const result = await this.externalDownloader({
       url: task.url, mediaType: task.mediaType, headers: this.secrets.get(task.id) || {}, output: this._partial(task.id),
-      checkpointDir: this._mediaDirectory(task.id), signal: runtime.controller.signal, maxBytes: this.maxBytes, speedLimit: runtime.speedLimit, connections: task.connections,
+      checkpointDir: this._mediaDirectory(task.id), signal: runtime.controller.signal, maxBytes: runtime.maxBytes, speedLimit: runtime.speedLimit, connections: Math.min(task.connections, runtime.connectionCeiling),
       checkpointSourceHash: task.media?.checkpointSourceHash,
       selection: task.selection, expectedExtension: task.media?.selectionExtension,
       onControlReady: control => { runtime.externalControl = control; task.media.canResize = !!control && control.eligible !== false; this._notify(); },
@@ -577,7 +646,7 @@ class DownloadManager extends EventEmitter {
         this._notify();
       }
     });
-    if (!Number.isSafeInteger(result.bytes) || result.bytes < 1 || result.bytes > this.maxBytes) throw Error('External media output exceeds size limit');
+    if (!Number.isSafeInteger(result.bytes) || result.bytes < 1 || result.bytes > runtime.maxBytes) throw Error('External media output exceeds size limit');
     task.downloadedBytes = result.bytes; task.totalBytes = result.bytes; task.segments[0].received = result.bytes;
     task.finalUrl = result.finalUrl || null; task.media = { ...task.media, ...result.metadata, completedSegments: task.media.completedResources || 1 };
     await this._persist();
@@ -586,10 +655,10 @@ class DownloadManager extends EventEmitter {
   async _transferHls(task, playlist, handle, runtime) {
     runtime.hlsStage = 'transferring';
     let appended = 0;
-    const result = await transferHlsParallel({ playlist, connections: task.connections, tempRoot: this.dataDir, checkpointDir: this._mediaDirectory(task.id), maxBytes: this.maxBytes, speedLimit: runtime.speedLimit, signal: runtime.controller.signal,
+    const result = await transferHlsParallel({ playlist, connections: Math.min(task.connections, runtime.connectionCeiling), tempRoot: this.dataDir, checkpointDir: this._mediaDirectory(task.id), maxBytes: runtime.maxBytes, speedLimit: runtime.speedLimit, signal: runtime.controller.signal,
       onControlReady: control => { runtime.hlsControl = control; task.media.canResize = !!control; this._notify(); },
       append: async chunk => { let written = 0; while (written < chunk.length) { const value = await handle.write(chunk, written, chunk.length - written, appended + written); if (!value.bytesWritten) throw Error('Disk write made no progress'); written += value.bytesWritten; } appended += written; await handle.sync(); },
-      onProgress: progress => { task.downloadedBytes = Math.max(task.downloadedBytes, progress.cumulativeBytes ?? appended); task.segments[0].received = task.downloadedBytes; task.media.completedSegments = progress.completedResources || 0; task.media.reusedResources = progress.reusedResources || 0; task.media.networkBytes = progress.networkBytes; task.media.effectiveConnections = Math.min(task.connections, playlist.resources.length); task.activeConnections = progress.activeConnections || 0; runtime.transferred = progress.networkBytes; task.speed = task.status === 'downloading' ? Math.round(runtime.transferred * 1000 / Math.max(1, Date.now() - runtime.began)) : 0; this._persistProgress(runtime); this._notify(); }
+      onProgress: progress => { task.downloadedBytes = Math.max(task.downloadedBytes, progress.cumulativeBytes ?? appended); task.segments[0].received = task.downloadedBytes; task.media.completedSegments = progress.completedResources || 0; task.media.reusedResources = progress.reusedResources || 0; task.media.networkBytes = progress.networkBytes; task.media.effectiveConnections = Math.min(task.connections, runtime.connectionCeiling, playlist.resources.length); task.activeConnections = progress.activeConnections || 0; runtime.transferred = progress.networkBytes; task.speed = task.status === 'downloading' ? Math.round(runtime.transferred * 1000 / Math.max(1, Date.now() - runtime.began)) : 0; this._persistProgress(runtime); this._notify(); }
     });
     task.downloadedBytes = appended; task.segments[0].received = appended;
     task.totalBytes = task.downloadedBytes; task.media.networkBytes = result.networkBytes; task.media.peakWorkers = result.peakWorkers;
@@ -628,19 +697,30 @@ class DownloadManager extends EventEmitter {
   async _segmentOnce(task, segment, headers, handle, runtime, signal = runtime.controller.signal) {
     if (segment.end !== null && segment.received === segment.end - segment.start + 1) return;
     const start = segment.start + segment.received;
-    const requestHeaders = { ...headers };
-    if (task.ranges) requestHeaders.range = `bytes=${start}-${segment.end}`;
-    if (task.ranges && task.validator) requestHeaders['if-range'] = task.validator.value;
-    const { response, finalUrl } = await retryRequest(task.url, requestHeaders, signal);
+    const quota = this.httpQuota.reserve(task, segment, start);
+    if (quota?.waiting) { runtime.quotaBlocked = true; return; }
     try {
-      if (task.finalUrl && new URL(finalUrl).origin !== new URL(task.finalUrl).origin) throw Error('Remote response origin changed; retained bytes were preserved');
-      this._checkResponse(task, segment, response, start);
+      await this._readSegment(task, segment, headers, handle, runtime, signal, start, quota);
+      if (quota && quota.end < segment.end) runtime.quotaBlocked = true;
+    } finally { quota?.release(); }
+  }
+
+  async _readSegment(task, segment, headers, handle, runtime, signal, start, quota) {
+    const end = quota?.end ?? segment.end;
+    const requestHeaders = { ...headers };
+    if (task.ranges) requestHeaders.range = 'bytes=' + start + '-' + end;
+    if (task.ranges && task.validator) requestHeaders['if-range'] = task.validator.value;
+    const { response, finalUrl } = await retryRequest(task.url, requestHeaders, signal, { allowRedirects: !task.syncPin });
+    try {
+      if (task.finalUrl !== finalUrl) throw Error('Remote response URL changed; retained bytes were preserved');
+      this._checkResponse(task, { end }, response, start);
       for await (const chunk of response) {
         if (signal.aborted) throw Object.assign(Error('Aborted'), { name: 'AbortError' });
-        const remaining = segment.end === null ? this.maxBytes - task.downloadedBytes : segment.end - segment.start + 1 - segment.received;
-        if (chunk.length > remaining || task.downloadedBytes + chunk.length > this.maxBytes) throw Error('Response exceeds expected size or size limit');
+        const remaining = end === null ? runtime.maxBytes - task.downloadedBytes : end - segment.start + 1 - segment.received;
+        if (chunk.length > remaining || task.downloadedBytes + chunk.length > runtime.maxBytes) throw Error('Response exceeds expected size or size limit');
+        quota?.charge(chunk.length);
         runtime.transferred += chunk.length;
-        if (runtime.speedLimit) await delay(Math.max(0, runtime.transferred * 1000 / runtime.speedLimit - (Date.now() - runtime.began)), undefined, { signal });
+        if (runtime.speedLimit) await liveRate.paceResponse(response,runtime,chunk.length,signal);
         let written = 0;
         while (written < chunk.length) {
           const result = await handle.write(chunk, written, chunk.length - written, segment.start + segment.received + written);
@@ -654,11 +734,15 @@ class DownloadManager extends EventEmitter {
         if (Date.now() - runtime.lastEvent > 100) { runtime.lastEvent = Date.now(); this._notify(); }
       }
       if (signal.aborted) throw Object.assign(Error('Aborted'), { name: 'AbortError' });
-      if (segment.end !== null && segment.received !== segment.end - segment.start + 1) throw Error('Truncated response');
+      if (end !== null && segment.received !== end - segment.start + 1) throw Error('Truncated response');
     } finally { response.destroy(); }
   }
 
   _checkResponse(task, segment, response, start) {
+    if (task.syncPin) {
+      const size = response.statusCode === 206 ? rangeInfo(response).total : contentLength(response);
+      if (syncIdentity.responseSignature(response.headers,size) !== task.syncPin.signature) throw Error('Tệp đồng bộ đã thay đổi trong khi tải.');
+    }
     if (response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity') throw Error('Encoded response is unsafe for byte ranges');
     if (task.ranges) {
       if (response.statusCode === 200) throw Object.assign(Error('Server stopped honoring byte ranges'), { code: 'RANGE_IGNORED' });

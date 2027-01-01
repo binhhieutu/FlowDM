@@ -31,6 +31,7 @@ class HttpRangePool {
     return new Promise((resolve, reject) => { this.pendingResize = { connections, resolve, reject }; this.wake?.(); });
   }
   _notify() { this.task.activeConnections = this.workers.size; this.notify(); }
+  get connectionLimit() { return Math.min(this.task.connections, this.runtime.connectionCeiling ?? 16); }
   _pending() { return this.task.segments.filter(segment => !complete(segment) && !this.finished.has(segment)); }
   _start(segment) {
     const controller = new AbortController(); const signal = AbortSignal.any([controller.signal, this.runtime.controller.signal]);
@@ -48,7 +49,7 @@ class HttpRangePool {
     await Promise.all(workers.map(worker => worker.promise));
   }
   _canSteal() {
-    if (!this.task.ranges || this.workers.size >= this.task.connections || this._pending().some(segment => !this.workers.has(segment))) return false;
+    if (this.runtime.quotaBlocked || !this.task.ranges || this.workers.size >= this.connectionLimit || this._pending().some(segment => !this.workers.has(segment))) return false;
     return this.task.segments.length < MAX_SEGMENTS && [...this.workers.keys()].some(segment => segment.end - segment.start + 1 - segment.received >= 2 * this.minBytes);
   }
   async _reconfigure(request) {
@@ -58,7 +59,7 @@ class HttpRangePool {
     if (this.runtime.controller.signal.aborted) throw Object.assign(Error('Aborted'), { name: 'AbortError' });
     const previous = this.task.segments; const oldConnections = this.task.connections;
     if (request) this.task.connections = request.connections;
-    if (this.task.ranges) this.task.segments = redistribute(previous, this.task.connections, this.minBytes);
+    if (this.task.ranges) this.task.segments = redistribute(previous, this.connectionLimit, this.minBytes);
     try { await this.persist(); }
     catch (error) { this.task.segments = previous; this.task.connections = oldConnections; throw error; }
     // The caller loop checks cancellation before assigning any new workers.
@@ -75,7 +76,7 @@ class HttpRangePool {
         }
         if (signal.aborted) break;
         for (const segment of this._pending()) {
-          if (this.workers.size >= (this.task.ranges ? this.task.connections : 1)) break;
+          if (this.workers.size >= (this.task.ranges ? this.connectionLimit : 1)) break;
           if (!this.workers.has(segment)) this._start(segment);
         }
         if (!this.workers.size) break;

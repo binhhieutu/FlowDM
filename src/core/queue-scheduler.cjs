@@ -1,5 +1,6 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
+const { taskHost } = require('./transfer-limits.cjs');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const fields = ['id','name','enabled','concurrency','speedLimit','schedule','onComplete','taskIds','lastCompletionKey','windowState'];
@@ -21,7 +22,7 @@ function normalizeQueue(input, { id, defaultConcurrency = 3 } = {}) {
   if (queue.id !== 'default' && !UUID.test(queue.id)) throw Error('Invalid queue ID');
   if (typeof queue.name !== 'string' || !queue.name.trim() || queue.name.length > 80 || typeof queue.enabled !== 'boolean') throw Error('Invalid queue name or enabled state');
   integer(queue.concurrency,1,16); integer(queue.speedLimit,0,Number.MAX_SAFE_INTEGER);
-  if (!['none','notify','sleep','shutdown'].includes(queue.onComplete)) throw Error('Invalid completion action');
+  if (!['none','notify','quit','sleep','shutdown'].includes(queue.onComplete)) throw Error('Invalid completion action');
   if (!Array.isArray(queue.taskIds) || queue.taskIds.some(v=>typeof v !== 'string' || !v || v.length > 128) || new Set(queue.taskIds).size !== queue.taskIds.length) throw Error('Invalid queue task order');
   if (queue.lastCompletionKey !== null && (typeof queue.lastCompletionKey !== 'string' || queue.lastCompletionKey.length > 64)) throw Error('Invalid completion key');
   object(queue.windowState,['key','closedKeys']);
@@ -93,7 +94,7 @@ function windowFor(queue, now, fallback) {
   const wakes=occurrences.filter(o=>(!closed||o.key>closed)).flatMap(o=>[o.start,o.stop]).filter(t=>t>now);
   return {open:queue.enabled&&open,state,wakes:queue.enabled?wakes:[]};
 }
-function host(task) { try { return new URL(task.url).host; } catch { return null; } }
+function host(task) { try { return taskHost(task.url); } catch { return null; } }
 function timestamp(value) { return typeof value === 'number' ? value : value instanceof Date ? value.getTime() : Date.parse(value); }
 function evaluateQueues({queues,tasks,now,timezone='Asia/Saigon',maxConcurrent=3,maxPerHost=3}) {
   const instant = timestamp(now);
@@ -107,7 +108,7 @@ function evaluateQueues({queues,tasks,now,timezone='Asia/Saigon',maxConcurrent=3
     if (!window.open) pauseIds.push(...running.map(t=>t.id));
     const keep=window.open?running.slice(0,slots(queue)):[];
     if (window.open) pauseIds.push(...running.slice(slots(queue)).map(t=>t.id));
-    const candidates=window.open?members.filter(t=>t.status==='queued'||(t.status==='paused'&&t.queueHold===true)).filter(t=>!t.requiresHeadersMissing):[];
+    const candidates=window.open?members.filter(t=>t.status==='queued'||(t.status==='paused'&&t.queueHold===true)).filter(t=>!t.requiresHeadersMissing&&!t.quotaBlocked):[];
     for (const task of candidates) if (task.startAt && timestamp(task.startAt)>instant) wakes.push(timestamp(task.startAt));
     states.push({queue,count:keep.length,candidates:candidates.filter(t=>!t.startAt||timestamp(t.startAt)<=instant)});
   }

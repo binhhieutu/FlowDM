@@ -45,7 +45,7 @@ test('batch preview creates only selected queue jobs and bounded Site Grabber ca
   assert.ok(submitted.every(task => task.queueId === queue.id && task.connections === 2 && path.dirname(task.path) === destination)); assert.ok(submitted.some(task => task.filename === 'ảnh.bin')); assert.ok(submitted.every(task => task.status === 'queued')); assert.equal(requests.length, 0);
   await page.evaluate(id => window.flow.resumeQueue(id), queue.id); const done = await until(async () => { const jobs = (await page.evaluate(() => window.flow.list())).data; return jobs.every(task => task.status === 'completed') && jobs; }, 'download exact bytes');
   for (const task of done) { assert.equal(task.sha256, hash); assert.deepEqual(await fs.readFile(task.path), body); }
-  await page.locator('.grab-section summary').click();
+  await page.locator('[data-batch-mode="grab"]').click();
   await page.locator('#grab-seed').fill(origin + '/index.html'); await page.locator('#grab-depth').fill('2'); await page.locator('#grab-pages').fill('6'); await page.locator('#grab-start').click();
   await until(async () => /completed|Hoàn tất|hoàn tất/.test(await page.locator('#grab-status').textContent()), 'bounded crawl finish');
   const crawl = (await page.evaluate(() => window.flow.listGrabs())).data[0]; assert.equal(crawl.status, 'completed'); assert.ok(crawl.pages <= 6); assert.ok(crawl.links.length <= 1000); assert.ok(crawl.links.some(link => link.url.endsWith('/two.bin')));
@@ -68,20 +68,50 @@ async function raceDesktop(t) {
   t.after(async () => { await app.close(); await removeRoot(root); });
   return { app, page: await app.firstWindow() };
 }
+test('fast preview retains destination and queues when the dialog is still starting', { timeout: 30000 }, async t => {
+  const { app, page } = await raceDesktop(t);
+  await page.locator('#batch-button').waitFor();
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('flow:listQueues');
+    ipcMain.handle('flow:listQueues', () => new Promise(resolve => setTimeout(() =>
+      resolve({ ok: true, data: [{ id: 'default', name: 'Default' }, { id: 'slow-queue', name: 'Slow' }] }), 800)));
+  });
+  await page.locator('#batch-button').click();
+  await page.locator('#batch-text').fill('https://example.invalid/new.bin');
+  await page.locator('#batch-preview').click();
+  await page.locator('#batch-results input').check();
+  await page.locator('#batch-queue option[value="slow-queue"]').waitFor({ state: 'attached', timeout: 3500 });
+  assert.ok(await page.locator('#batch-directory').inputValue());
+  assert.equal(await page.locator('#batch-submit').isEnabled(), true);
+});
 test('late preview response cannot replace newer staged text or a closed and reopened view', { timeout: 30000 }, async t => {
   const { app, page } = await raceDesktop(t); await page.locator('#batch-button').click();
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('flow:previewBatch');
-    ipcMain.handle('flow:previewBatch', () => new Promise(resolve => setTimeout(() => resolve({ ok: true, data: { urls: ['https://example.invalid/old.bin'], errors: [], duplicates: 0 } }), 200)));
+    ipcMain.handle('flow:previewBatch', () => new Promise(resolve => {
+      globalThis.finishPreview = () => {
+        delete globalThis.finishPreview;
+        resolve({ ok: true, data: { urls: ['https://example.invalid/old.bin'], errors: [], duplicates: 0 } });
+      };
+    }));
   });
+  async function deliverLateResponse() {
+    await until(() => app.evaluate(() => Boolean(globalThis.finishPreview)), 'preview request reached main process');
+    await app.evaluate(() => globalThis.finishPreview());
+    // Drain a round trip after resolving the preview request.
+    await page.evaluate(() => window.flow.list());
+  }
   await page.locator('#batch-text').fill('https://example.invalid/old.bin'); await page.locator('#batch-preview').click();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('flow:batchPreview', { text: 'https://example.invalid/new.bin' }));
-  await sleep(350); assert.equal(await page.locator('#batch-text').inputValue(), 'https://example.invalid/new.bin'); assert.equal(await page.locator('#batch-results input').count(), 0);
-  await page.locator('#batch-preview').click(); await page.locator('#batch-close').click(); await page.locator('#batch-button').click(); await sleep(350);
+  await until(async () => (await page.locator('#batch-text').inputValue()) === 'https://example.invalid/new.bin', 'new browser text');
+  await deliverLateResponse();
+  assert.equal(await page.locator('#batch-results input').count(), 0);
+  await page.locator('#batch-preview').click(); await page.locator('#batch-close').click(); await page.locator('#batch-button').click();
+  await deliverLateResponse();
   assert.equal(await page.locator('#batch-results input').count(), 0); assert.equal((await page.evaluate(() => window.flow.list())).data.length, 0);
 });
 test('late crawler start acknowledgment is cancelled after a newer browser preview', { timeout: 30000 }, async t => {
-  const { app, page } = await raceDesktop(t); await page.locator('#batch-button').click(); await page.locator('.grab-section summary').click();
+  const { app, page } = await raceDesktop(t); await page.locator('#batch-button').click(); await page.locator('[data-batch-mode="grab"]').click();
   await app.evaluate(({ ipcMain }) => {
     globalThis.batchRaceCancelled = [];
     ipcMain.removeHandler('flow:startGrab'); ipcMain.removeHandler('flow:cancelGrab');

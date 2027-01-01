@@ -29,7 +29,7 @@ test('authenticated browser downloads without consent stay entirely in browser',
  assert.equal(await f.capture.automatic(f.item),false);assert.deepEqual(f.calls,[]);
 });
 test('auto capture uses the filename available after pause',async()=>{
- let sent;const current={id:9,state:'in_progress',paused:true,filename:'C:\\Downloads\\response-name.zip'};
+ let sent;const current={id:9,url:'https://a.test/attachment',danger:'safe',state:'in_progress',paused:true,filename:'C:\\Downloads\\response-name.zip'};
  const chrome={runtime:{sendNativeMessage(host,request,done){sent=request;done({ok:true,request_id:request.request_id,payload:{id:'task'}});}},downloads:{pause(id,done){done();},search(query,done){done([current]);},cancel(id,done){done();}}};
  const capture=createCapture(chrome,{uuid:()=> 'req',userAgent:()=>''});await capture.automatic({id:9,url:'https://a.test/attachment',state:'in_progress',danger:'safe',filename:''});assert.equal(sent.payload.filename,'response-name.zip');
 });

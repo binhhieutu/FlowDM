@@ -6,34 +6,66 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>FlowDM</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="batch-extra.css">
+  <link rel="stylesheet" href="library.css">
 </head>
 <body>
-  <aside class="sidebar">
-    <div class="brand"><span class="brand-icon">↓</span><span>FlowDM<small>DOWNLOAD MANAGER</small></span></div>
-    <div class="side-label">THƯ VIỆN TẢI XUỐNG</div>
-    <nav aria-label="Bộ lọc trạng thái">
-      <button data-filter="all" class="selected"><span>▤　Tất cả tệp</span><b id="count-all">0</b></button>
-      <button data-filter="active"><span>↓　Đang tải</span><b id="count-active">0</b></button>
-      <button data-filter="paused"><span>Ⅱ　Tạm dừng</span><b id="count-paused">0</b></button>
-      <button data-filter="completed"><span>✓　Hoàn tất</span><b id="count-completed">0</b></button>
-      <button data-filter="failed"><span>!　Cần xử lý</span><b id="count-failed">0</b></button>
-    </nav>
-    <div class="sidebar-bottom"><span class="online-dot"></span> Lưu tiến trình tự động<br><small id="app-version">FlowDM</small><br><button id="update-button" class="quiet">Cập nhật ứng dụng</button></div>
-  </aside>
-  <main>
-    <header><div><div class="eyebrow">KHÔNG GIAN TẢI XUỐNG</div><h1 id="view-title">Tất cả tệp</h1></div><div class="header-actions"><button id="settings-button" class="secondary">Thiết lập</button><button id="batch-button" class="secondary">Nhập hàng loạt</button><button id="browser-button" class="secondary">Kết nối trình duyệt</button><button id="add-button" class="primary" aria-label="Thêm liên kết">＋ Thêm liên kết</button></div></header>
-    <div id="clipboard-banner" class="clipboard-banner" hidden><span id="clipboard-message"></span><button id="clipboard-preview" class="secondary">Xem trước</button><button id="clipboard-dismiss" class="quiet">Bỏ qua</button></div><section class="transfer-bar" aria-label="Tình trạng tải"><div><span class="live-dot"></span><strong id="transfer-speed">0 B/s</strong><span class="muted">Tốc độ hiện tại</span></div><span id="queue-summary">Hàng đợi trống</span><button id="open-folder" class="quiet">Mở thư mục tải ↗</button></section>
-    <section class="library">
-      <div class="queue-tools"><label for="queue-filter">Hàng đợi</label><select id="queue-filter"><option value="all">Tất cả hàng đợi</option></select><button id="queue-create" class="secondary">Tạo hàng đợi</button><button id="queue-edit" class="quiet" disabled>Sửa</button><button id="queue-toggle" class="quiet" disabled>Tạm dừng hàng đợi</button><span id="queue-hint" class="hint"></span></div><div id="power-panel" class="power-panel" role="status" hidden><strong id="power-message"></strong><button id="power-cancel" class="secondary">Hủy hành động nguồn</button></div><div class="library-tools"><span id="visible-count">0 tệp</span><input id="search" type="search" aria-label="Tìm tệp" placeholder="Tìm theo tên hoặc địa chỉ…"><button id="pause-all" class="quiet">Tạm dừng tất cả</button><button id="resume-all" class="quiet">Tiếp tục tất cả</button></div>
-      <div class="column-labels"><span>TÊN TỆP / NGUỒN</span><span>TIẾN TRÌNH</span><span>THAO TÁC</span></div>
-      <div id="tasks" aria-live="polite"></div>
-      <div id="empty"><div class="empty-icon">↓</div><h2>Sẵn sàng cho lượt tải tiếp theo</h2><p>Thêm liên kết HTTP hoặc HTTPS để bắt đầu.<br>Tiến trình được lưu để bạn có thể tiếp tục sau.</p><button id="empty-add" class="secondary">Thêm liên kết đầu tiên</button></div>
-    </section>
-    <section id="details" class="details" hidden><div class="detail-heading"><h2 id="detail-name"></h2><span id="detail-state" class="badge"></span></div><div id="segments" class="segments"></div><div class="detail-grid"><div><small>ĐÍCH LƯU</small><span id="detail-path"></span></div><div><small>KẾT NỐI</small><span id="detail-connections"></span></div><div><small>SHA-256</small><code id="detail-hash"></code></div></div>
-      <div id="connection-controls" class="connection-controls" hidden><label for="live-connections">Kết nối tối đa</label><select id="live-connections"><option value="1">1 kết nối</option><option value="2">2 kết nối</option><option value="4">4 kết nối</option><option value="8">8 kết nối</option><option value="16">16 kết nối</option></select><button id="apply-connections" type="button" class="secondary">Áp dụng kết nối</button><span id="connection-hint" class="hint"></span></div>
-      <p id="connection-change-error" class="error" role="status" hidden></p><p id="detail-error" class="error" hidden></p></section>
-    <footer><span>HTTP / HTTPS · Điều phối theo hàng đợi</span><span id="bridge-status">FlowDM desktop</span></footer>
-  </main>
+  <div class="app-shell">
+    <div class="command-bar" role="toolbar" aria-label="Thao tác tải">
+      <button id="add-button" class="primary" aria-label="Thêm liên kết">Thêm liên kết</button>
+      <button id="selected-resume" disabled>Tiếp tục</button><button id="selected-pause" disabled>Tạm dừng</button><button id="selected-cancel" disabled>Hủy lượt tải</button>
+      <span class="toolbar-divider" aria-hidden="true"></span><button id="open-folder">Mở thư mục tải</button><button id="batch-button">Nhập hàng loạt</button><button id="grabber-button">Site Grabber</button>
+      <input id="search" type="search" aria-label="Tìm tệp" placeholder="Tìm trong danh sách…">
+    </div>
+    <div id="clipboard-banner" class="clipboard-banner" hidden><span id="clipboard-message"></span><button id="clipboard-preview">Xem trước</button><button id="clipboard-dismiss">Bỏ qua</button></div>
+    <div id="power-panel" class="power-panel" role="status" hidden><strong id="power-message"></strong><button id="power-cancel" class="secondary">Hủy hành động</button></div>
+    <div class="desktop-body">
+      <aside class="sidebar">
+        <nav aria-label="Bộ lọc trạng thái">
+          <button data-filter="all" class="selected"><span>Tất cả tệp</span><b id="count-all">0</b></button>
+          <button data-filter="active"><span>Đang tải</span><b id="count-active">0</b></button>
+          <button data-filter="paused"><span>Tạm dừng</span><b id="count-paused">0</b></button>
+          <button data-filter="completed"><span>Hoàn tất</span><b id="count-completed">0</b></button>
+          <button data-filter="failed"><span>Cần xử lý</span><b id="count-failed">0</b></button>
+        </nav>
+        <label for="category-filter" class="side-label">LOẠI TỆP</label>
+        <select id="category-filter"><option value="">Tất cả loại tệp</option></select>
+        <div class="side-label">HÀNG ĐỢI</div><nav id="queue-tree" aria-label="Hàng đợi tải"></nav>
+        <div class="sidebar-bottom"><button id="browser-button">Kết nối trình duyệt</button><button id="view-button">Giao diện</button><button id="settings-button">Thiết lập</button><button id="update-button">Cập nhật ứng dụng</button><small id="app-version">FlowDM</small></div>
+      </aside>
+      <main>
+        <h1 id="view-title" class="sr-only">Tất cả tệp</h1>
+        <div class="workspace">
+          <section class="library" aria-label="Danh sách tải">
+            <div class="queue-tools"><label for="queue-filter">Hàng đợi</label><select id="queue-filter"><option value="all">Tất cả hàng đợi</option></select><button id="queue-create">Tạo hàng đợi</button><button id="queue-edit" disabled>Sửa</button><button id="queue-toggle" disabled>Tạm dừng hàng đợi</button><span id="queue-hint" class="hint"></span><button id="pause-all">Tạm dừng tất cả</button><button id="resume-all">Tiếp tục tất cả</button></div>
+            <div class="library-scroll" role="table" aria-label="Các lượt tải"><div class="column-labels" role="row"><span role="columnheader">Tên tệp</span><span role="columnheader">Dung lượng</span><span role="columnheader">Tiến trình</span><span role="columnheader">Tốc độ</span><span role="columnheader">Trạng thái</span><span role="columnheader">Còn lại</span><span role="columnheader" aria-label="Thao tác"></span></div><div id="tasks" role="rowgroup"></div></div>
+            <div id="empty"><div class="empty-icon" aria-hidden="true">↓</div><h2 id="empty-title">Sẵn sàng cho lượt tải tiếp theo</h2><p id="empty-message">Thêm liên kết tệp hoặc video để bắt đầu.</p><button id="empty-add" class="primary">Thêm liên kết đầu tiên</button><button id="empty-reset" class="secondary" hidden>Xóa bộ lọc</button></div>
+          </section>
+          <section id="details" class="details" aria-label="Chi tiết lượt tải" hidden>
+            <div class="inspector-tabs" role="tablist" aria-label="Chi tiết tệp"><button id="inspector-general-tab" role="tab" aria-selected="true" aria-controls="inspector-general" data-inspector-tab="general">Chi tiết</button><button id="inspector-connections-tab" role="tab" aria-selected="false" aria-controls="inspector-connections" tabindex="-1" data-inspector-tab="connections">Kết nối</button><button id="inspector-source-tab" role="tab" aria-selected="false" aria-controls="inspector-source" tabindex="-1" data-inspector-tab="source">Nguồn tải</button></div>
+            <div class="inspector-content"><div class="detail-heading"><h2 id="detail-name"></h2><span id="detail-state" class="badge"></span></div><div id="segments" class="segments" aria-label="Tiến trình các vùng tải"></div>
+              <div id="inspector-general" role="tabpanel" aria-labelledby="inspector-general-tab"><div class="detail-grid"><div><small>ĐÍCH LƯU</small><span id="detail-path"></span></div><div><small>SHA-256</small><code id="detail-hash"></code></div></div></div>
+              <div id="inspector-connections" role="tabpanel" aria-labelledby="inspector-connections-tab" hidden>
+                <span id="detail-connections"></span>
+                <form id="rate-form" class="connection-controls" hidden>
+                  <label for="live-rate">Tốc độ tối đa (KiB/s)</label>
+                  <input id="live-rate" type="number" required min="0" max="1048576" step="any">
+                  <button id="apply-rate" type="submit" class="secondary">Áp dụng tốc độ</button>
+                  <span class="hint">0 để bỏ giới hạn riêng. Vẫn áp dụng giới hạn chung và hàng đợi.</span>
+                </form>
+              </div>
+              <div id="inspector-source" role="tabpanel" aria-labelledby="inspector-source-tab" hidden><span id="detail-source"></span><p class="hint">Giá trị query được ẩn để tránh lộ liên kết ký số.</p></div>
+              <div id="connection-controls" class="connection-controls" hidden><label for="live-connections">Kết nối tối đa</label><select id="live-connections"><option value="1">1 kết nối</option><option value="2">2 kết nối</option><option value="4">4 kết nối</option><option value="8">8 kết nối</option><option value="16">16 kết nối</option></select><button id="apply-connections" class="secondary">Áp dụng kết nối</button><span id="connection-hint" class="hint"></span></div>
+              <p id="connection-change-error" class="error" role="status" hidden></p><p id="detail-error" class="error" hidden></p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <footer><span id="visible-count">0 tệp</span><span id="queue-summary">Không có lượt tải đang chạy</span><strong id="transfer-speed">0 B/s</strong><span id="bridge-status">FlowDM desktop</span></footer>
+  </div>
+
   <dialog id="update-dialog"><div class="dialog-heading"><h2>Cập nhật ứng dụng</h2><button id="update-close" class="icon-button" aria-label="Đóng thông tin cập nhật">×</button></div><p id="update-message"></p><button id="update-github" class="primary">Mở trang phát hành GitHub</button></dialog>
   <dialog id="add-dialog"><form id="add-form"><div class="dialog-heading"><div><span class="eyebrow">LƯỢT TẢI MỚI</span><h2>Thêm liên kết</h2></div><button type="button" id="close-dialog" class="icon-button" aria-label="Đóng">×</button></div><label for="url">Địa chỉ tải</label><input id="url" type="url" placeholder="https://example.com/file.zip" required autofocus><label for="media-type">Loại tải</label><select id="media-type"><option value="auto">Tự nhận diện (tệp / HLS .m3u8)</option><option value="direct">Tệp trực tiếp</option><option value="hls">Video HLS VOD không DRM</option><option value="dash">Video DASH không DRM</option><option value="youtube">Video YouTube công khai</option><option value="ftp">FTP / FTPS explicit</option></select><p id="media-type-hint" class="hint">Giữ lại các đoạn hoàn tất khi tiếp tục. DASH/YouTube cần công cụ media cài sẵn.</p><button id="inspect-media" type="button" class="secondary">Kiểm tra chất lượng / playlist</button><span id="media-inspect-status" class="hint" role="status"></span>
 <section id="media-catalog" class="media-catalog" hidden><strong id="media-catalog-title"></strong><button id="clear-media-selection" type="button" class="quiet">Dùng tải mặc định</button>
@@ -66,7 +98,10 @@
 <div class="form-grid"><div><label for="queue-concurrency">Lượt tải đồng thời</label><input id="queue-concurrency" type="number" min="1" max="16" value="3" required></div><div><label for="queue-speed">Giới hạn hàng đợi (KiB/s)</label><input id="queue-speed" type="number" min="0" value="0" step="1" required></div></div>
 <p class="hint">0 = không giới hạn. Ngân sách tốc độ chia đều theo số lượt tối đa; khi ít tệp đang tải có thể còn dư băng thông. Dừng hàng đợi trước khi sửa lượt tải hoặc tốc độ.</p>
 <label class="check-label"><input id="queue-schedule" type="checkbox"> Chỉ tải trong khung giờ</label><div id="queue-schedule-fields" hidden><label for="queue-timezone">Múi giờ IANA</label><input id="queue-timezone" value="Asia/Ho_Chi_Minh"><fieldset id="queue-weekdays"><legend>Ngày bắt đầu khung giờ</legend></fieldset><div class="form-grid"><div><label for="queue-start">Bắt đầu</label><input id="queue-start" type="time" value="22:00"></div><div><label for="queue-stop">Kết thúc</label><input id="queue-stop" type="time" value="06:00"></div></div><p class="hint">Giờ kết thúc sớm hơn giờ bắt đầu: tải qua đêm. Máy và FlowDM cần đang chạy. Tệp do bạn tạm dừng chỉ tiếp tục khi bạn yêu cầu.</p></div>
-<label for="queue-completion">Khi toàn bộ hàng đợi hoàn tất</label><select id="queue-completion"><option value="none">Không làm gì</option><option value="notify">Thông báo</option><option value="shutdown">Tắt máy sau 60 giây</option><option value="sleep">Ngủ sau 60 giây</option></select><p class="hint">Tắt máy hoặc ngủ luôn có đếm ngược 60 giây và nút hủy.</p><p id="queue-error" class="error" hidden></p><div class="dialog-footer"><button id="queue-delete" type="button" class="secondary">Xóa hàng đợi trống</button><button id="queue-save" type="submit" class="primary">Lưu hàng đợi</button></div></form></dialog>
+<label for="queue-completion">Khi toàn bộ hàng đợi hoàn tất</label><select id="queue-completion">
+  <option value="none">Không làm gì</option><option value="notify">Thông báo</option>
+  <option value="quit">Thoát FlowDM sau 60 giây</option><option value="shutdown">Tắt máy sau 60 giây</option><option value="sleep">Ngủ sau 60 giây</option>
+</select><p class="hint">Bạn có 60 giây để hủy trước khi FlowDM thoát, tắt máy hoặc đưa máy vào chế độ ngủ.</p><p id="queue-error" class="error" hidden></p><div class="dialog-footer"><button id="queue-delete" type="button" class="secondary">Xóa hàng đợi trống</button><button id="queue-save" type="submit" class="primary">Lưu hàng đợi</button></div></form></dialog>
   <dialog id="batch-dialog" aria-label="Nhập link hàng loạt và Site Grabber">
     <div class="dialog-heading"><div><span class="eyebrow">CHỌN TRƯỚC KHI TẢI</span><h2>Nhập link hàng loạt</h2></div><button id="batch-close" class="icon-button" aria-label="Đóng nhập hàng loạt">×</button></div>
     <label for="batch-text">Danh sách liên kết, mỗi dòng một URL</label><textarea id="batch-text" rows="5" spellcheck="false" placeholder="https://example.com/file.zip"></textarea>
@@ -81,11 +116,53 @@
 <section class="settings-section"><h3>Proxy của phiên</h3><p id="settings-proxy-info" class="hint"></p><label class="check-label"><input id="settings-proxy-change" type="checkbox"> Cập nhật proxy khi lưu</label><div class="form-grid"><div><label for="settings-proxy-type">Kiểu proxy</label><select id="settings-proxy-type"><option value="none">Không proxy</option><option value="http">HTTP / CONNECT</option><option value="socks5">SOCKS5</option></select></div><div><label for="settings-proxy-host">Máy chủ proxy</label><input id="settings-proxy-host" autocomplete="off"></div><div><label for="settings-proxy-port">Cổng proxy</label><input id="settings-proxy-port" type="number" min="1" max="65535" value="8080"></div></div><div class="form-grid"><div><label for="settings-proxy-user">Tên xác thực proxy</label><input id="settings-proxy-user" autocomplete="off"></div><div><label for="settings-proxy-password">Mật khẩu proxy trong phiên</label><input id="settings-proxy-password" type="password" autocomplete="off"></div></div><p class="hint">Proxy và tài khoản chỉ ở RAM, cần cấu hình lại sau khi mở app. Dừng tải và kiểm tra media trước khi đổi. Không tự chuyển lượt từng dùng proxy sang trực tiếp. FTP/FTPS từ chối khi đang bật proxy.</p></section>
 <section class="settings-section"><h3>Clipboard và bản trùng</h3><label class="check-label"><input id="settings-clipboard" type="checkbox"> Đề nghị liên kết trong clipboard khi app đang mở</label><p class="hint">Chỉ bật khi bạn chọn. Không lưu lịch sử và không tự tải; query nhạy cảm được ẩn trong đề nghị.</p><label class="check-label"><input id="settings-duplicates" type="checkbox" checked> Cảnh báo trùng URL và định dạng trong hộp thêm link</label></section><p id="settings-error" class="error" hidden></p><div class="dialog-footer"><button id="settings-save" class="primary" type="submit">Lưu thiết lập</button></div></form></dialog>
 <dialog id="ftp-bind-dialog" aria-label="Cấp tài khoản FTP"><form id="ftp-bind-form"><div class="dialog-heading"><h2>Cấp tài khoản FTP</h2><button id="ftp-bind-close" class="icon-button" type="button" aria-label="Đóng tài khoản FTP">×</button></div><p class="hint">Tài khoản chỉ giữ trong RAM. FTP truyền không mã hóa; ưu tiên FTPS. Gắn tài khoản không tự tiếp tục tải.</p><label for="ftp-bind-user">Người dùng FTP</label><input id="ftp-bind-user" autocomplete="off" required><label for="ftp-bind-password">Mật khẩu cấp lại FTP</label><input id="ftp-bind-password" type="password" autocomplete="off"><p id="ftp-bind-error" class="error" hidden></p><div class="dialog-footer"><button id="ftp-bind-save" class="primary" type="submit">Gắn tài khoản</button></div></form></dialog>
+  <dialog id="view-dialog"><form id="view-form">
+    <div class="dialog-heading"><h2>Giao diện và thông báo</h2><button type="button" class="icon-button" aria-label="Đóng giao diện">×</button></div>
+    <div class="form-grid">
+      <div><label for="view-theme">Màu giao diện</label><select id="view-theme"><option value="light">Sáng</option><option value="dark">Tối</option><option value="system">Theo hệ thống</option></select></div>
+      <div><label for="view-size">Thanh công cụ</label><select id="view-size"><option value="normal">Biểu tượng và chữ</option><option value="icon">Chỉ biểu tượng</option><option value="large">Biểu tượng lớn</option></select></div>
+    </div>
+    <label class="check-label"><input id="view-notify" type="checkbox"> Thông báo khi tải xong hoặc gặp lỗi</label>
+    <label class="check-label"><input id="view-tray" type="checkbox"> Thu nhỏ xuống khay hệ thống khi đóng cửa sổ</label>
+    <div class="form-grid layout-options"><div><h3>Cột và độ rộng (px)</h3><div id="view-columns"></div></div><div><h3>Nút trên thanh công cụ</h3><div id="view-tools"></div></div></div>
+    <p class="hint">Nhấn tiêu đề cột để sắp xếp. Nhấn lần thứ ba để trở về thứ tự hàng đợi.</p>
+    <div class="dialog-footer"><button id="view-reset" type="button" class="secondary">Mặc định</button><button id="view-save" type="submit" class="primary">Áp dụng</button></div>
+  </form></dialog>
+  <dialog id="properties-dialog"><form id="properties-form">
+    <div class="dialog-heading"><h2>Thuộc tính lượt tải</h2><button class="icon-button" type="button" aria-label="Đóng thuộc tính">×</button></div>
+    <label for="prop-name">Tên tệp</label><input required maxlength="180" id="prop-name">
+    <label for="prop-directory">Thư mục lưu</label><div class="folder-input"><input readonly id="prop-directory"><button type="button" class="secondary" id="prop-choose">Chọn…</button></div>
+    <label for="prop-note">Mô tả</label><textarea id="prop-note" maxlength="1024" rows="2"></textarea>
+    <div id="prop-editable" class="form-grid"><div><label for="prop-limit">Giới hạn tốc độ (KiB/s)</label><input id="prop-limit" type="number" min="0" max="1048576" step="any" required></div><div><label for="prop-time">Hẹn giờ bắt đầu</label><input id="prop-time" type="datetime-local" step="1"></div></div>
+    <p id="prop-summary" class="hint"></p><p id="prop-error" class="error" hidden></p>
+    <div class="dialog-footer"><button id="prop-verify" type="button" class="secondary">Kiểm tra SHA-256</button><button id="prop-save" class="primary">Lưu thuộc tính</button></div>
+  </form></dialog>
+  <dialog id="http-bind-dialog"><form id="http-bind-form">
+    <div class="dialog-heading"><h2>Đăng nhập HTTP Basic</h2><button type="button" class="icon-button" aria-label="Đóng đăng nhập">×</button></div>
+    <p id="http-bind-origin" class="hint"></p><label for="http-bind-user">Tài khoản</label><input id="http-bind-user" required autocomplete="off">
+    <label for="http-bind-password">Mật khẩu phiên</label><input id="http-bind-password" type="password" autocomplete="off">
+    <p id="http-bind-error" class="error" hidden></p>
+    <div class="dialog-footer"><button class="primary" id="http-bind-submit">Kiểm tra và gắn tài khoản</button></div>
+  </form></dialog>
+  <dialog id="selection-dialog"><form id="selection-form">
+    <div class="dialog-heading"><h2 id="selection-title">Tệp đã chọn</h2><button class="icon-button" type="button" aria-label="Đóng thao tác">×</button></div>
+    <p id="selection-message"></p><label class="check-label" id="selection-sensitive"><input type="checkbox" id="include-query"> Bao gồm cả URL có tham số, có thể chứa khóa truy cập</label>
+    <p id="selection-error" class="error" hidden></p><div class="dialog-footer"><button class="primary" id="selection-submit">Đồng ý</button></div>
+  </form></dialog>
+  <script src="file-types.js"></script>
+  <script src="library-model.js"></script>
   <script src="app.js"></script>
   <script src="queue-ui.js"></script>
   <script src="media-ui.js"></script>
   <script src="browser-ui.js"></script>
   <script src="batch-ui.js"></script>
+  <script src="grab-projects-ui.js"></script>
   <script src="settings-ui.js"></script>
+  <script src="library-ui.js"></script>
+  <script src="view-ui.js"></script>
+  <script src="desktop-ui.js"></script>
+  <script src="sync-ui.js"></script>
+  <script src="ftp-browse.js"></script>
+  <script src="release-check.js"></script>
 </body>
 </html>

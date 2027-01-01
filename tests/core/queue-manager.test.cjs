@@ -15,6 +15,42 @@ test('legacy load assigns default queue in durable task order without reviving p
   const {queues}=fixture();const tasks=queues.load({version:6,tasks:[{id:'a',status:'paused'},{id:'b',status:'completed'}]});
   assert.deepEqual(queues.snapshot()[0].taskIds,['a','b']);assert.equal(tasks[0].queueId,'default');assert.equal(tasks[0].queueHold,false);assert.equal(tasks[0].status,'paused');
 });
+test('quit remains opt-in, waits for media inspections, and clears its pending intent on cancellation',async()=>{
+  const {manager,queues,add,power}=fixture();
+  assert.equal(queues.require('default').onComplete,'none');
+  add('a','completed');await queues.updateQueue('default',{onComplete:'quit'});
+  let finish;
+  const job=new Promise(resolve=>{finish=resolve;});
+  manager.mediaCatalog={operations:new Set([job])};
+  await queues.completed('a');assert.deepEqual(power.intents,[]);
+  manager.mediaCatalog.operations.delete(job);finish();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(power.intents.length,1);assert.equal(power.intents[0].action,'quit');
+  await queues.completed('a');assert.equal(power.intents.length,1);
+  queues.cancelPower();
+  const saved={version:8,queues:queues.snapshot(),tasks:[...manager.tasks.values()]};
+  queues.load(saved);
+  await queues.completed('a');assert.equal(power.intents.length,1);
+  add('b','completed');manager.mediaCatalog.operations.add(job);
+  await queues.completed('b');queues.cancelPower();manager.mediaCatalog.operations.clear();
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(power.intents.length,1);
+});
+test('quit cannot dispatch with an unfinished transfer, scan, new pending admission, or inspection during the final save',async()=>{
+  const {manager,queues,add,power}=fixture();
+  add('a','completed');const other=await queues.createQueue({name:'Other'});
+  const second=add('b','paused');await queues.moveTask('b',other.id);
+  await queues.updateQueue('default',{onComplete:'quit'});
+  await queues.completed('a');assert.equal(power.intents.length,0);
+  second.status='completed';second.postScan={status:'failed'};
+  await queues.completed('b');assert.equal(power.intents.length,0);
+  second.postScan={status:'passed'};
+  await queues.completed('b');assert.equal(power.intents.length,1);
+  const intent=power.intents[0];
+  manager.pendingAdds.add('new');assert.equal(await queues.beforePowerDispatch(intent),false);manager.pendingAdds.clear();
+  manager.scanOperations=new Map([['b',{}]]);assert.equal(await queues.beforePowerDispatch(intent),false);manager.scanOperations.clear();
+  manager.mediaCatalog={operations:new Set()};
+  manager._persist=async()=>{manager.mediaCatalog.operations.add(Promise.resolve());};
+  assert.equal(await queues.beforePowerDispatch(intent),false);
+});
 test('v7 rejects unknown queues and ambiguous ownership',()=>{
   const {queues}=fixture();const q=queues.snapshot()[0];q.taskIds=['a'];
   assert.throws(()=>queues.load({version:7,queues:[q],tasks:[{id:'a',queueId:'wrong',queueHold:false}]}));

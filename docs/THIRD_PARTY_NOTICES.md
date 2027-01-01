@@ -1,11 +1,11 @@
 # Third-party release gate
 
-FlowDM source dùng MIT ([LICENSE](../LICENSE)); mã/nhận diện riêng, không có binary hoặc tài sản IDM. Basic-ftp 6.2.3 là dependency runtime MIT; license nằm trong npm package và bản app đóng gói đã kiểm tra. Fflate 0.8.3 (MIT, không dependency runtime) chỉ là dev dependency cho script tạo/xác minh ZIP, không đi vào ASAR runtime.
+FlowDM dùng giấy phép [MIT](../LICENSE) và có mã, nhận diện riêng. Không kèm binary hoặc tài sản IDM. Basic-ftp 6.2.8 là thư viện runtime, có giấy phép MIT đi kèm. Fflate 0.8.3 (MIT) chỉ dùng cho công cụ tạo và xác minh ZIP khi phát triển.
 
 | Thành phần | Nguồn / giấy phép | Trạng thái phân phối |
 |---|---|---|
 | Electron 45.0.0 | Electron MIT và notices Chromium trong gói | Build cục bộ giữ LICENSE.electron.txt/LICENSES.chromium.html; không tự coi source của app thay thế notices của các thành phần |
-| Basic-ftp 6.2.3 | https://github.com/patrickjuchli/basic-ftp — MIT | 16 file JS/license khớp dependency nguồn trong ASAR |
+| Basic-ftp 6.2.8 | https://github.com/patrickjuchli/basic-ftp — MIT | 17 tệp JS và giấy phép khớp với nguồn trong ASAR |
 | Fflate 0.8.3 | https://github.com/101arrowz/fflate — MIT | Chỉ build tooling; package-lock ghim version/integrity, source ZIP không chép node_modules |
 | yt-dlp 2026.10.21 | https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.21 — ISC/MIT và notices bundled dependencies | Hash Windows/Linux đối chiếu; notices lưu cho private binaries |
 | FFmpeg 8.1 Gyan full build | https://www.gyan.dev/ffmpeg/builds/ — build bật GPL/version3 | **Chưa đóng gate phát hành binary công khai**: cần tập nguồn tương ứng/build materials cho chính build và thành phần liên kết |

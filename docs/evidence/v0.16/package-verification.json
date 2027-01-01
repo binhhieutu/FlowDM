@@ -1,0 +1,22 @@
+[
+  {
+    "platform": "win-unpacked",
+    "filesVerified": 97,
+    "ftpDependency": {
+      "version": "6.2.8",
+      "filesVerified": 17,
+      "license": "MIT"
+    },
+    "asarSha256": "27661f0b2bc35d178bf3ff20564ae18257d294e93234f0cc6dc6b41f07691de1"
+  },
+  {
+    "platform": "linux-unpacked",
+    "filesVerified": 97,
+    "ftpDependency": {
+      "version": "6.2.8",
+      "filesVerified": 17,
+      "license": "MIT"
+    },
+    "asarSha256": "27661f0b2bc35d178bf3ff20564ae18257d294e93234f0cc6dc6b41f07691de1"
+  }
+]
