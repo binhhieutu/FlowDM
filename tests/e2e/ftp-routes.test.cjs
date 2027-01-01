@@ -26,7 +26,9 @@ test('desktop switches TLS and active mode, browses and downloads through proxy 
     const directory=f=>new URL('/', f.url).href;
     const transfer=async (fixture,index)=>{
       await el('ftp-browse').click();await el('ftp-choose').waitFor();
+      await el('ftp-entries').selectOption({value:fixture.url});
       await el('ftp-choose').click();
+      await el('ftp-choose').waitFor({state:'hidden'});
       assert.equal(await el('url').inputValue(),fixture.url);
       await el('submit-download').click();await el('add-dialog').waitFor({state:'hidden'});
       await page.locator('[data-task] .status.completed').nth(index).waitFor();

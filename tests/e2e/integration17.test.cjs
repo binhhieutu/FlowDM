@@ -86,7 +86,11 @@ test('desktop options, EF2, custom URI and a sandboxed floating window survive r
   }
   await page.getByRole('button',{name:'Add link',exact:true}).waitFor();
   const second=app.windows().find(win=>win!==page) || await app.waitForEvent('window',{timeout:7000});
-  await second.click('button');
+  // The native window can close before Chromium acknowledges the click.
+  await Promise.all([
+    second.waitForEvent('close',{timeout:7000}),
+    second.click('button',{timeout:7000}).catch(error=>{if(!second.isClosed()) throw error;})
+  ]);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('flowdm-integration-v1')).drop===false);
   await page.click('#view-button');
   assert.equal(await page.isChecked('#view-drop'),false);

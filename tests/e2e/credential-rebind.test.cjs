@@ -64,7 +64,14 @@ test('real Chromium rebinds rotated HTTP/HLS cookies after app restart and resum
   }
   async function pauseTask(id) {
     await desktop.page.locator('[data-task="' + id + '"]').getByRole('button', { name: 'Tạm dừng', exact: true }).click();
-    return until(async () => { const item = await task(id); return item?.status === 'paused' ? item : false; }, 'paused durable task');
+    // The in-memory status changes before the last in-flight write has settled.
+    return until(async () => {
+      const item = await task(id);
+      if (item?.status !== 'paused' || item.activeConnections) return false;
+      const journal = JSON.parse(await fs.readFile(path.join(stateDir, 'downloads.json'), 'utf8'));
+      const saved = journal.tasks.find(entry => entry.id === id);
+      return saved?.status === 'paused' && saved.downloadedBytes === item.downloadedBytes ? item : false;
+    }, 'paused durable task');
   }
   async function resumeTask(id) {
     await desktop.page.locator('[data-task="' + id + '"]').getByRole('button', { name: 'Tiếp tục', exact: true }).click();
