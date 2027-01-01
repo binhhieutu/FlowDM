@@ -5,10 +5,15 @@ const { createReadStream, constants } = require('node:fs');
 const pinned = require('../../assets/media-tools.json');
 const verified = new Map();
 
+function toolDirectories(platform, searchPath) {
+  const extra = platform === 'darwin' ? ['/opt/homebrew/bin','/usr/local/bin'] : [];
+  return [...new Set([...searchPath.split(platform === 'win32' ? ';' : ':'),...extra].filter(Boolean))];
+}
+
 async function resolveTools({ env = process.env, platform = process.platform, resourcesPath = process.resourcesPath, appDir = path.resolve(__dirname, '../..'), executablePath = process.execPath, packaged = Boolean(process.resourcesPath && !process.defaultApp), lockManifest = pinned } = {}) {
   const windows = platform === 'win32';
   if (packaged && windows && (env.FLOWDM_YTDLP || env.FLOWDM_FFMPEG || env.FLOWDM_ARIA2C)) throw new Error('Packaged media tools cannot be overridden');
-  const directories = [resourcesPath && path.join(resourcesPath, 'media-tools'), windows && path.join(appDir, 'vendor', 'media-tools'), ...(env.PATH || env.Path || '').split(windows ? ';' : ':')].filter(Boolean);
+  const directories = [resourcesPath && path.join(resourcesPath, 'media-tools'), windows && path.join(appDir, 'vendor', 'media-tools'), ...toolDirectories(platform, env.PATH || env.Path || '')].filter(Boolean);
   async function find(name, override) {
     if (override && !path.isAbsolute(override)) throw new Error(`${name}: configured tool path must be absolute`);
     const candidates = packaged && windows ? [path.join(resourcesPath, 'media-tools', name + '.exe')] : override ? [override] : directories.map(directory => path.join(directory, name + (windows ? '.exe' : '')));
@@ -46,4 +51,4 @@ async function mediaToolStatus(options) {
   try { await resolveTools(options); return { ready: true }; }
   catch (error) { return { ready: false, error: error.message }; }
 }
-module.exports = { resolveTools, mediaToolStatus };
+module.exports = { resolveTools, mediaToolStatus, toolDirectories };

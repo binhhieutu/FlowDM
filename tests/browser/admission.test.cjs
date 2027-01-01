@@ -18,6 +18,11 @@ test('only accept nonresumable browser files that can fit in one HTTP quota peri
   for (const path of ['/unknown','/plain','/weak','/none']) await assert.rejects(admit({url:base+path}),/quota/i);
   for (const path of ['/fits','/strong']) await admit({url:base+path});
   assert.deepEqual(added.map(t=>t.url),[base+'/fits',base+'/strong']);
+  for (const shared of [0, maxBytes * 2]) {
+    const byFamily = { http: maxBytes };
+    const guarded = createBrowserAdmission({maxBytes:maxBytes*2, preferenceInfo:()=>({settings:{categories:{enabled:false},quota:{maxBytes:shared,byFamily}}}),add:task=>added.push(task)});
+    await assert.rejects(guarded({ url: base + '/plain' }), /quota/i);
+  }
 });
 test('browser ownership ACK requires an accessible non-login response before queueing', async t => {
   const server = http.createServer((req, res) => {

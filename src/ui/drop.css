@@ -1,0 +1,8 @@
+* { box-sizing:border-box; }
+body { display:flex;align-items:stretch; margin:0; background:#173c65;color:white; font:13px system-ui;user-select:none;height:100vh; }
+#grip,button { width:30px;display:grid;place-items:center;color:#dbeafe;font-size:20px; }
+#grip { -webkit-app-region:drag; }
+#target {flex:1;display:grid;align-content:center;text-align:center;gap:2px;}
+body.over {background:#156844;}
+button {background:transparent;border:0;cursor:pointer;}
+button:hover,button:focus-visible {background:#993036;}

@@ -22,11 +22,13 @@ function checkedHeaders(headers = {}) {
   }
   return result;
 }
+const isFtpProtocol = protocol => ['ftp:', 'ftps:', 'ftps+implicit:'].includes(protocol);
 function checkedDownloadUrl(value) {
   if (typeof value !== 'string' || value.length > 32768) throw Error('Download URL must be a string of at most 32768 characters');
   if (/[\x00-\x1f\x7f]/.test(value)) throw Error('Download URL must not contain controls or line breaks');
   const url = new URL(value);
-  if (!['ftp:', 'ftps:'].includes(url.protocol)) return checkedUrl(value);
+  if (!isFtpProtocol(url.protocol)) return checkedUrl(value);
+  if (!url.hostname || url.hostname.includes('%') || url.port === '0') throw Error('Invalid FTP host or port');
   if (url.username || url.password || url.search || url.hash || url.href.length > 32768 || /[\x00-\x1f\x7f]/.test(decodeURIComponent(url.pathname))) throw Error('FTP URL must not contain credentials, query, fragments or controls');
   return url;
 }
@@ -49,7 +51,8 @@ function inputOptions(input, defaultDirectory) {
   if (input.mediaType !== undefined && !['direct', 'hls', 'dash', 'youtube', 'ftp'].includes(input.mediaType)) throw Error('Media type is unsupported');
   const parsedUrl = new URL(url);
   const isYouTube = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(parsedUrl.hostname.toLowerCase());
-  const isFtp = ['ftp:', 'ftps:'].includes(parsedUrl.protocol);
+  const isFtp = isFtpProtocol(parsedUrl.protocol);
+  if (input.ftpMode !== undefined && (!isFtp || !['active', 'passive'].includes(input.ftpMode))) throw Error('Invalid FTP mode');
   const mediaType = input.mediaType ?? (isFtp ? 'ftp' : /\.m3u8$/i.test(parsedUrl.pathname) ? 'hls' : /\.mpd$/i.test(parsedUrl.pathname) ? 'dash' : isYouTube ? 'youtube' : 'direct');
   if ((mediaType === 'ftp') !== isFtp) throw Error('FTP protocol and media type must match');
   const directory = input.directory === undefined ? defaultDirectory : input.directory;
@@ -66,4 +69,4 @@ function inputOptions(input, defaultDirectory) {
   const selection = input.selection === undefined ? undefined : validateSelection(input.selection);
   return { url, mediaType, filename: mediaFilename, directory, connections: isFtp ? 1 : integer(input.connections ?? 4, 1, 16, 'Connections'), speedLimit: integer(input.speedLimit ?? 0, 0, Number.MAX_SAFE_INTEGER, 'Speed limit'), startAt, headers, selection };
 }
-module.exports = { checkedUrl, checkedDownloadUrl, checkedHeaders, inputOptions, integer, filenameFor };
+module.exports = { checkedUrl, checkedDownloadUrl, checkedHeaders, inputOptions, integer, filenameFor, isFtpProtocol };

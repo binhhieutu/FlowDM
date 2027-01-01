@@ -1,6 +1,4 @@
 'use strict';
-const http = require('node:http');
-const https = require('node:https');
 const { canonicalUrl, MAX_URLS, MAX_TEXT_BYTES } = require('./batch-import.cjs');
 const { extractLinks } = require('./html-links.cjs');
 const { requestViaProxy } = require('./proxy.cjs');
@@ -23,9 +21,9 @@ function checkOptions(options) {
   if (options.signal !== undefined && !(options.signal instanceof AbortSignal)) throw Error('Invalid crawler cancellation signal');
   return { seed, maxDepth, maxPages, signal: options.signal };
 }
-async function responseFor(url, signal) {
+async function responseFor(url, signal, accept = 'text/html, application/xhtml+xml') {
   const response = await new Promise((resolve, reject) => {
-    const request = requestViaProxy(url, { headers: { 'accept-encoding': 'identity', accept: 'text/html, application/xhtml+xml' }, signal }, resolve);
+    const request = requestViaProxy(url, { headers: { 'accept-encoding': 'identity', accept }, signal }, resolve);
     request.on('error', reject);
     request.end();
   });
@@ -39,6 +37,12 @@ async function responseFor(url, signal) {
   if (signal.aborted) abort();
   return response;
 }
+function publicHeaders(headers) {
+  return !headers['set-cookie'] && !headers['www-authenticate'] &&
+    !/\b(?:private|no-store)\b/i.test(headers['cache-control'] || '') &&
+    !/\b(?:noarchive|nosnippet)\b/i.test(headers['x-robots-tag'] || '') &&
+    !/(?:\*|\b(?:cookie|authorization)\b)/i.test(headers.vary || '');
+}
 async function readPage(url, context, signal, archivable) {
   let current = url;
   for (let redirect = 0; redirect <= 5; redirect++) {
@@ -48,10 +52,7 @@ async function readPage(url, context, signal, archivable) {
     const response = await responseFor(current, signal);
     try {
       const headers = response.headers;
-      archivable = archivable && !current.includes('?') &&
-        !/\b(?:private|no-store)\b/i.test(headers['cache-control'] || '') &&
-        !/\b(?:noarchive|nosnippet)\b/i.test(headers['x-robots-tag'] || '') &&
-        !/\b(?:cookie|authorization)\b/i.test(headers.vary || '');
+      archivable = archivable && !current.includes('?') && publicHeaders(headers);
       if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
         if (!response.headers.location || redirect === 5) throw Error('Redirect limit or missing location');
         const next = canonicalUrl(new URL(response.headers.location, current).href);
@@ -105,4 +106,4 @@ async function* crawlLinks(options, onPublicPage) {
     } finally { pageDeadline.dispose(); }
   } } finally { total.dispose(); }
 }
-module.exports = { crawlLinks };
+module.exports = { crawlLinks, deadline, responseFor, publicHeaders };

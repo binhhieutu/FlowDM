@@ -9,7 +9,7 @@ const safe = name => typeof name === 'string' && !/[\\\u0000-\u001f:]/.test(name
 function allowSource(name) {
   if (!safe(name)) return false;
   if (rootFiles.includes(name)) return true;
-  if (/^(?:src|assets|extension|scripts|tests|docs|\.github\/workflows)\//.test(name) && !name.startsWith('docs/evidence/')) return /\.(?:cjs|js|json|md|html|css|ico|png|ya?ml|m3u8|mpd)$/.test(name);
+  if (/^(?:src|assets|extension|safari-extension|scripts|tests|docs|\.github\/workflows)\//.test(name) && !name.startsWith('docs/evidence/')) return /\.(?:cjs|js|json|md|html|css|ico|png|ya?ml|m3u8|mpd|nsh|ps1)$/.test(name);
   return false;
 }
 async function sourceMaps(root) {

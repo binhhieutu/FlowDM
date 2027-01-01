@@ -31,7 +31,9 @@ const cases = [
   ['sandbox', ['--test', '--test-reporter=tap', 'tests/e2e/platform-smoke.test.cjs']],
   ['http-resume', ['--test', '--test-reporter=tap', 'tests/e2e/desktop.test.cjs']],
   ['media-resume', ['--test', '--test-reporter=tap', 'tests/e2e/media-resume.test.cjs']],
-  ['browser-capture', ['--test', '--test-reporter=tap', 'tests/e2e/browser.test.cjs']]
+  ['browser-capture', ['--test', '--test-reporter=tap', 'tests/e2e/browser.test.cjs']],
+  ['desktop-options', ['--test','--test-concurrency=1','--test-reporter=tap','tests/e2e/integration17.test.cjs','tests/e2e/safari.test.cjs']],
+  ['transfers', ['--test','--test-concurrency=1','--test-reporter=tap','tests/e2e/rtsp.test.cjs','tests/e2e/ftp-routes.test.cjs','tests/e2e/transfer-limits.test.cjs','tests/e2e/site-archive.test.cjs','tests/e2e/signed-update.test.cjs']]
 ];
 for (const [name, command] of cases) {
   const filename = path.join(out, `${name}.txt`); const log = fs.openSync(filename, 'w');

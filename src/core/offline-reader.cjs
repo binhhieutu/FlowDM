@@ -172,4 +172,4 @@ class OfflineReader {
   }
 }
 
-module.exports = { OfflineReader };
+module.exports = { OfflineReader, escape, publicUrl, readable, metadata };

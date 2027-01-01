@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createReadStream } = require('node:fs');
 const { setTimeout: delay } = require('node:timers/promises');
-const { inputOptions, integer, checkedUrl, checkedDownloadUrl } = require('./policy.cjs');
+const { inputOptions, integer, checkedUrl, checkedDownloadUrl, isFtpProtocol } = require('./policy.cjs');
 const { probe, retryRequest, rangeInfo, contentLength } = require('./http-client.cjs');
 const { atomicJournal, backupJournal, uniqueDestination, openPartial, hashFile, publish, recoverPublished, preflightPublication } = require('./storage.cjs');
 const { HttpRangePool, MAX_SEGMENTS } = require('./http-range-pool.cjs');
@@ -27,11 +27,11 @@ const { PowerActionController, SystemPowerAdapter } = require('./power-actions.c
 
 const { Preferences } = require('./preferences.cjs');
 const { taskHost, requiresPause, connectionCeiling, effectiveRate } = require('./transfer-limits.cjs');
-const { HttpQuota, quotaMessage } = require('./http-quota.cjs');
+const { HttpQuota, quotaMessage, QuotaWait } = require('./http-quota.cjs');
 const { categoryDestination } = require('./categories.cjs');
 const { findDuplicate } = require('./clipboard-policy.cjs');
 const { scanFile } = require('../tools/post-download.cjs');
-const { createProxy, withProxy } = require('./proxy.cjs');
+const { createProxy, withProxy, currentProxy } = require('./proxy.cjs');
 const { downloadFtp, ftpSourceHash } = require('./ftp-download.cjs');
 const clone = value => structuredClone(value);
 const STATES = ['queued', 'downloading', 'paused', 'completed', 'failed', 'canceled'];
@@ -96,9 +96,11 @@ class DownloadManager extends EventEmitter {
   _validateStored(task, version = 6) {
     if (!task || !/^[a-f0-9-]{36}$/.test(task.id) || !STATES.includes(task.status) || !path.isAbsolute(task.path) || path.basename(task.path) !== task.filename) throw Error('Invalid download journal task');
     const storedUrl = version < 8 ? checkedUrl(task.url) : checkedDownloadUrl(task.url);
+    if (task.quotaNeeded !== undefined) integer(task.quotaNeeded, 1, 1024 ** 4, 'Quota bytes');
     if (task.syncPin !== undefined) syncIdentity.validatePin(task);
     if (task.description !== undefined) properties.description(task.description);
-    if (version >= 8 && (['ftp:', 'ftps:'].includes(storedUrl.protocol) !== (task.mediaType === 'ftp'))) throw Error('Journal protocol and type mismatch');
+    if (version >= 8 && (isFtpProtocol(storedUrl.protocol) !== (task.mediaType === 'ftp'))) throw Error('Journal protocol and type mismatch');
+    if (task.ftpMode !== undefined && (task.mediaType !== 'ftp' || !['active', 'passive'].includes(task.ftpMode))) throw Error('Invalid FTP mode');
     if (task.mediaType !== undefined && !['direct', 'hls', 'dash', 'youtube', ...(version >= 8 ? ['ftp'] : [])].includes(task.mediaType)) throw Error('Invalid journal media type');
     if (task.selection !== undefined) {
       if (version < 6 || !['dash', 'youtube'].includes(task.mediaType)) throw Error('Invalid selected media journal version or type');
@@ -106,7 +108,7 @@ class DownloadManager extends EventEmitter {
       if (!['mp4', 'webm', 'mkv', 'm4a', 'opus', 'mp3', 'aac', 'flac', 'wav', 'ogg', 'mka'].includes(task.media?.selectionExtension) || path.extname(task.filename) !== `.${task.media.selectionExtension}`) throw Error('Invalid selected media container');
     }
     if (task.mediaType === 'ftp') {
-      if (!['ftp:', 'ftps:'].includes(new URL(task.url).protocol) || task.connections !== 1) throw Error('Invalid FTP task');
+      if (!isFtpProtocol(new URL(task.url).protocol) || task.connections !== 1) throw Error('Invalid FTP task');
       if (task.ftpIdentity && (Object.keys(task.ftpIdentity).sort().join(',') !== 'modifiedAt,size,sourceHash' || !/^[a-f0-9]{64}$/.test(task.ftpIdentity.sourceHash) || task.ftpIdentity.size !== task.totalBytes || (task.ftpIdentity.modifiedAt !== null && !Number.isFinite(Date.parse(task.ftpIdentity.modifiedAt))))) throw Error('Invalid FTP identity');
     }
     for (const key of ['requiresProxy', 'requiresFtpCredentials']) if (task[key] !== undefined && typeof task[key] !== 'boolean') throw Error('Invalid session marker');
@@ -125,7 +127,7 @@ class DownloadManager extends EventEmitter {
 
   list() {
     const snapshot = clone([...this.tasks.values()]);
-    if (!this.preferences.value.quota.maxBytes) return snapshot;
+    if (!this.preferences.value.quota.maxBytes && !this.preferences.value.quota.byFamily) return snapshot;
     return snapshot.map(task => task.status === 'queued' && this.httpQuota.blocked(task)
       ? { ...task, quotaBlocked: true, error: quotaMessage } : task);
   }
@@ -144,7 +146,7 @@ class DownloadManager extends EventEmitter {
       if (this.running.size && requiresPause(this.preferences.value.limits, settings.limits))
         throw Error('Tạm dừng tất cả lượt tải trước khi đổi tốc độ tổng, số lượt khi đang giới hạn tốc độ hoặc quy tắc máy chủ.');
       if (this.running.size && JSON.stringify(settings.quota) !== JSON.stringify(this.preferences.value.quota))
-        throw Error('Tạm dừng tất cả lượt tải trước khi đổi hạn mức HTTP.');
+        throw Error('Tạm dừng tất cả lượt tải trước khi đổi hạn mức dữ liệu.');
       // A scheduled job must not slip in with the old rates while the new preferences are being saved.
       this.configuring = true;
       try {
@@ -301,6 +303,10 @@ class DownloadManager extends EventEmitter {
         const destination = await uniqueDestination(options.directory, options.filename, new Set(this.list().map(task => task.path.toLowerCase())));
       const task = { id: crypto.randomUUID(), url: options.url, ...destination, status: 'queued', totalBytes: null, downloadedBytes: 0, speed: 0, error: null, connections: options.connections, segments: [], createdAt: new Date().toISOString(), startAt: options.startAt, speedLimit: options.speedLimit, finalUrl: null, sha256: null, validator: null, ranges: false, requiresHeaders: Object.keys(options.headers).length > 0 };
       task.mediaType = options.mediaType;
+      if (input.ftpMode === 'active') {
+        if (this.proxy) throw Error('Active FTP requires a direct connection. Select passive mode for a proxy.');
+        task.ftpMode = input.ftpMode;
+      }
       if (syncPin) {
         // Revalidate after the async destination lookup and immediately before admission.
         beforeAdmission();
@@ -354,6 +360,7 @@ class DownloadManager extends EventEmitter {
       if (runtime?.rangePool) await runtime.rangePool.resize(connections);
       else if (runtime?.hlsControl) await runtime.hlsControl.resize(connections, () => this._commitConnections(task, connections));
       else if (runtime && ['dash', 'youtube'].includes(task.mediaType)) {
+        if (runtime.quota) throw Error('Khi bật hạn mức dữ liệu, DASH và YouTube tải lần lượt từng đoạn.');
         const capability = runtime.externalControl ? await runtime.externalControl.canResize() : { allowed: false, reason: 'Wait for media preparation before changing connections' };
         if (task.status === 'completed') return clone(task);
         if (!capability.allowed) throw Error(capability.reason || 'This media resource cannot safely change connections while downloading');
@@ -530,6 +537,8 @@ class DownloadManager extends EventEmitter {
   async _run(task, runtime) {
     let handle;
     try {
+      delete task.quotaNeeded;
+      runtime.quota = this.httpQuota.scope(task.mediaType);
       syncIdentity.guardRoute(this, task);
       if (await this._recoverPublished(task)) { await this._persist(); return; }
       if (task.mediaType !== 'hls') await this._preparePublication(task, runtime);
@@ -558,8 +567,10 @@ class DownloadManager extends EventEmitter {
       if (scanner) { task.postScan = { status: 'running' }; await this._persist(); this._notify(); task.postScan = await scanFile(task.path, scanner, { signal: runtime.controller.signal }).catch(() => ({ status: 'failed', error: 'Scan could not start' })); }
       await this._persist();
     } catch (error) {
-      if (task.status === 'downloading') {
-        task.status = 'failed'; task.error = this._safeError(error); task.speed = 0;
+      if (task.status === 'downloading' && !runtime.persistenceError && error instanceof QuotaWait) {
+        task.status = 'queued'; task.error = null; task.speed = 0; task.quotaNeeded = error.needed;
+      } else if (task.status === 'downloading') {
+        task.status = 'failed'; task.error = this._safeError(runtime.persistenceError || error); task.speed = 0;
       }
       await this._persist().catch(persistError => { task.status = 'failed'; task.error = `Cannot save journal: ${persistError.code || 'storage error'}`; });
     } finally { if (handle) await handle.close().catch(() => {}); if (task.mediaType === 'ftp') task.activeConnections = 0; }
@@ -582,10 +593,11 @@ class DownloadManager extends EventEmitter {
   }
 
   async _transferFtp(task, runtime) {
-    if (this.proxy) throw Error('FTP through proxy is not supported; direct fallback is refused');
+    if (this.proxy && (currentProxy() !== this.proxy.url || task.ftpMode === 'active')) throw Error('FTP requires passive mode through proxy; direct fallback is refused');
     let persistence = Promise.resolve();
     try {
       await downloadFtp({ url: task.url, partialPath: this._partial(task.id), startOffset: task.downloadedBytes, ...(task.ftpIdentity ? { expectedIdentity: task.ftpIdentity } : {}), credentials: this.ftpSecrets.get(task.id), signal: runtime.controller.signal, maxBytes: runtime.maxBytes, speedLimit: runtime.speedLimit,
+        ftpMode: task.ftpMode, quota: runtime.quota,
         onProgress: progress => {
           task.ftpIdentity = clone(progress.identity); task.totalBytes = progress.totalBytes; task.downloadedBytes = progress.downloadedBytes;
           task.segments = [{ index: 0, start: 0, end: progress.totalBytes - 1, received: progress.downloadedBytes }]; task.activeConnections = 1;
@@ -626,6 +638,8 @@ class DownloadManager extends EventEmitter {
 
   async _transferExternal(task, runtime) {
     const result = await this.externalDownloader({
+      quota: runtime.quota,
+      onCharge: () => this._persist(),
       url: task.url, mediaType: task.mediaType, headers: this.secrets.get(task.id) || {}, output: this._partial(task.id),
       checkpointDir: this._mediaDirectory(task.id), signal: runtime.controller.signal, maxBytes: runtime.maxBytes, speedLimit: runtime.speedLimit, connections: Math.min(task.connections, runtime.connectionCeiling),
       checkpointSourceHash: task.media?.checkpointSourceHash,
@@ -656,6 +670,7 @@ class DownloadManager extends EventEmitter {
     runtime.hlsStage = 'transferring';
     let appended = 0;
     const result = await transferHlsParallel({ playlist, connections: Math.min(task.connections, runtime.connectionCeiling), tempRoot: this.dataDir, checkpointDir: this._mediaDirectory(task.id), maxBytes: runtime.maxBytes, speedLimit: runtime.speedLimit, signal: runtime.controller.signal,
+      quota: runtime.quota,
       onControlReady: control => { runtime.hlsControl = control; task.media.canResize = !!control; this._notify(); },
       append: async chunk => { let written = 0; while (written < chunk.length) { const value = await handle.write(chunk, written, chunk.length - written, appended + written); if (!value.bytesWritten) throw Error('Disk write made no progress'); written += value.bytesWritten; } appended += written; await handle.sync(); },
       onProgress: progress => { task.downloadedBytes = Math.max(task.downloadedBytes, progress.cumulativeBytes ?? appended); task.segments[0].received = task.downloadedBytes; task.media.completedSegments = progress.completedResources || 0; task.media.reusedResources = progress.reusedResources || 0; task.media.networkBytes = progress.networkBytes; task.media.effectiveConnections = Math.min(task.connections, runtime.connectionCeiling, playlist.resources.length); task.activeConnections = progress.activeConnections || 0; runtime.transferred = progress.networkBytes; task.speed = task.status === 'downloading' ? Math.round(runtime.transferred * 1000 / Math.max(1, Date.now() - runtime.began)) : 0; this._persistProgress(runtime); this._notify(); }
@@ -674,7 +689,7 @@ class DownloadManager extends EventEmitter {
     // Network diagnostics never include URL/header values or server response bodies.
     if (error.code) return `Download failed (${error.code})`;
     const message = String(error.message || 'Download failed');
-    return message.replace(/(?:https?|ftps?):\/\/\S+/g, '[URL]').slice(0, 300);
+    return message.replace(/(?:https?|ftps?(?:\+implicit)?):\/\/\S+/gi, '[URL]').slice(0, 300);
   }
 
   async _segment(task, segment, headers, handle, runtime, signal = runtime.controller.signal) {

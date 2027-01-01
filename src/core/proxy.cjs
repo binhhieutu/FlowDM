@@ -8,6 +8,9 @@ const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { domainToASCII } = require('node:url');
 const context = new AsyncLocalStorage();
 const gateways = new Map();
+// The selected endpoint is an unguessable, per-session handle. FTP needs
+// separate authenticated tunnels for control and passive data connections.
+const ftpRoutes = new WeakMap();
 // Three N16 DASH jobs can each use two gateway legs per fragment (four
 // owned sockets). Leave bounded headroom for metadata and teardown overlap.
 const HANDSHAKE_MS = 10000, MAX_SOCKETS = 512;
@@ -205,6 +208,12 @@ async function createProxy(input) {
   server.headersTimeout = HANDSHAKE_MS; server.requestTimeout = HANDSHAKE_MS; server.maxConnections = MAX_SOCKETS;
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const url = `http://flowdm:${token}@127.0.0.1:${server.address().port}`; gateways.set(endpointUrl(url).href, localRelays);
+  ftpRoutes.set(localRelays, async (target, signal) => {
+    const socket = await upstreamTunnel(config, target, own, signal);
+    // basic-ftp removes listeners when it releases a socket, including our
+    // close listener. Explicit disposal must also release the ownership slot.
+    return { socket, dispose: () => { sockets.delete(socket); socket.destroy(); } };
+  });
   return { url, configInfo: { type: config.type, host: config.host, port: config.port, authenticated: config.username !== undefined },
     async close() { if (closed) return; closed = true; gateways.delete(endpointUrl(url).href); localRelays.clear(); for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); } };
 }
@@ -236,4 +245,15 @@ function requestViaProxy(value, options = {}, callback) {
   const request = https.request(target, { ...options, headers, agent }, callback);
   request.once('close', () => agent.destroy()); return request;
 }
-module.exports = { normalizeProxy, createProxy, withProxy, currentProxy, requestViaProxy, registerLocalRelay };
+async function ftpTunnel(host, port, signal) {
+  const selected = currentProxy();
+  const route = selected && ftpRoutes.get(gateways.get(endpointUrl(selected).href));
+  if (!route || !Number.isInteger(port) || port < 1 || port > 65535) throw failure();
+  const tunnel = await route({host:hostname(host), port}, signal);
+  if (signal?.aborted || tunnel.socket.destroyed) { tunnel.dispose(); throw failure(); }
+  // FTPContext handles inactivity, including legitimate control-channel
+  // idleness while a long data transfer is in progress.
+  tunnel.socket.setTimeout(0);
+  return tunnel;
+}
+module.exports = { normalizeProxy, createProxy, withProxy, currentProxy, requestViaProxy, registerLocalRelay, ftpTunnel };

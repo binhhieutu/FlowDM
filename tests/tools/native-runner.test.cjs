@@ -5,6 +5,15 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 
+test('Mac verification only runs on a native Mac, with a local signature and native architecture', () => {
+  const { verifyMacHost } = require('../../scripts/test-mac.cjs');
+  assert.throws(()=>verifyMacHost('win32','arm64',false),/macOS/);
+  assert.throws(()=>verifyMacHost('darwin','x64',true),/Rosetta/);
+  assert.throws(()=>verifyMacHost('darwin','ia32',false),/macOS/);
+  assert.equal(verifyMacHost('darwin','arm64',false),'arm64');
+  assert.equal(verifyMacHost('darwin','x64',false),'x64');
+});
+
 test('native runner refuses a target that differs from the real execution OS', () => {
   const target = process.platform === 'linux' ? 'darwin' : 'linux';
   const result = spawnSync(process.execPath, [path.resolve('scripts/test-native.cjs'), '--platform', target], { encoding: 'utf8', timeout: 15000 });

@@ -10,6 +10,9 @@ function manualUpdateInfo(currentVersion) {
   return { mode: 'manual', currentVersion, automaticInstall: false, signedEndpointConfigured: false, releasePage: RELEASE_PAGE,
     message: 'Cập nhật thủ công qua GitHub. Chưa cấu hình máy chủ và khóa ký tin cậy để tự tải/cài bản cập nhật. Sao lưu profile khi ứng dụng đã đóng trước khi thay phiên bản.' };
 }
+function releaseFilename({platform,arch,version}) {
+  return 'flowdm-' + version + '-' + platform + '-' + arch + (platform === 'win32' ? '.exe' : '.tar.gz');
+}
 function validateUpdateManifest(manifest, { currentVersion, platform, arch, publicKey }) {
   const keys = ['schema', 'version', 'platform', 'arch', 'url', 'bytes', 'sha256', 'signature'];
   if (!manifest || Array.isArray(manifest) || Object.keys(manifest).sort().join(',') !== [...keys].sort().join(',')) throw Error('Invalid update manifest fields');
@@ -21,7 +24,7 @@ function validateUpdateManifest(manifest, { currentVersion, platform, arch, publ
   if (!Number.isSafeInteger(manifest.bytes) || manifest.bytes < 1 || manifest.bytes > 1024 ** 3 || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '')) throw Error('Invalid update size/hash');
   if (typeof manifest.url !== 'string' || manifest.url.length > 2048) throw Error('Invalid release URL');
   const url = new URL(manifest.url);
-  const filename = manifest.platform === 'win32' ? `FlowDM ${manifest.version}.exe` : `flowdm-${manifest.version}.tar.gz`;
+  const filename = releaseFilename(manifest);
   if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password || url.search || url.hash || decodeURIComponent(url.pathname) !== `/binhhieutu/FlowDM/releases/download/v${manifest.version}/${filename}`) throw Error('Untrusted release URL');
   const payload = { schema: manifest.schema, version: manifest.version, platform: manifest.platform, arch: manifest.arch, url: manifest.url, bytes: manifest.bytes, sha256: manifest.sha256 };
   const signature = typeof manifest.signature === 'string' ? Buffer.from(manifest.signature, 'base64') : Buffer.alloc(0);
@@ -34,4 +37,4 @@ function verifyUpdatePayload(manifest, bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.length !== manifest.bytes || crypto.createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw Error('Update payload hash/size mismatch');
   return true;
 }
-module.exports = { manualUpdateInfo, validateUpdateManifest, verifyUpdatePayload };
+module.exports = { manualUpdateInfo, validateUpdateManifest, verifyUpdatePayload, releaseFilename };

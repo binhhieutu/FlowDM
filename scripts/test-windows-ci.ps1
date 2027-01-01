@@ -27,9 +27,12 @@ $installer = (Resolve-Path -LiteralPath "dist\FlowDM Setup $version.exe").Path
 $dest = Join-Path $root 'install'
 $result = Start-Process -FilePath $installer -ArgumentList @('/S',"/D=$dest") -PassThru -Wait -WindowStyle Hidden
 if ($result.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$dest\FlowDM.exe")) { throw 'NSIS install failed' }
+$uri = 'HKCU:\Software\Classes\flowdm\shell\open\command'
+if ((Get-Item -LiteralPath $uri).GetValue('') -ne ('"' + $dest + '\FlowDM.exe" -- "%1"')) { throw 'Unexpected flowdm:// association' }
 if ((Get-FileHash -LiteralPath "$dest\resources\app.asar").Hash -ne (Get-FileHash 'dist\win-unpacked\resources\app.asar').Hash) { throw 'Installed application mismatch' }
 $uninstaller = (Resolve-Path -LiteralPath "$dest\Uninstall FlowDM.exe").Path
 if ((Split-Path -Parent $uninstaller) -ne $dest) { throw 'Unexpected uninstaller path' }
 $result = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru -Wait -WindowStyle Hidden
 if ($result.ExitCode -ne 0 -or (Test-Path -LiteralPath "$dest\FlowDM.exe")) { throw 'NSIS uninstall failed' }
+if (Test-Path -LiteralPath $uri) { throw 'Stale URI association' }
 Write-Output 'NSIS per-user install, ASAR check and uninstall passed'

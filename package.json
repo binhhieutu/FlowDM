@@ -20,6 +20,7 @@
     "dist:linux": "electron-builder --linux tar.gz --x64 --publish=never",
     "dist:mac": "electron-builder --mac zip --x64 --arm64 --publish=never",
     "test:native": "node scripts/test-native.cjs",
+    "test:mac": "node scripts/test-mac.cjs",
     "release:bundles": "node scripts/release-package.cjs",
     "release:verify-bundles": "node scripts/release-package.cjs --verify",
     "profile:backup": "node scripts/profile-backup.cjs"
@@ -34,6 +35,9 @@
   "build": {
     "appId": "local.flowdm.desktop",
     "productName": "FlowDM",
+    "protocols": [
+      { "name": "Open links in FlowDM", "schemes": ["flowdm"] }
+    ],
     "directories": {
       "output": "dist"
     },
@@ -73,12 +77,13 @@
         "zip"
       ],
       "category": "public.app-category.utilities",
-      "identity": null
+      "identity": "-"
     },
     "portable": {
       "useZip": true
     },
     "nsis": {
+      "include": "scripts/flowdm-protocol.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,

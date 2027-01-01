@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="batch-extra.css">
   <link rel="stylesheet" href="library.css">
+  <link rel="stylesheet" href="integration.css">
 </head>
 <body>
   <div class="app-shell">
@@ -67,7 +68,7 @@
   </div>
 
   <dialog id="update-dialog"><div class="dialog-heading"><h2>Cập nhật ứng dụng</h2><button id="update-close" class="icon-button" aria-label="Đóng thông tin cập nhật">×</button></div><p id="update-message"></p><button id="update-github" class="primary">Mở trang phát hành GitHub</button></dialog>
-  <dialog id="add-dialog"><form id="add-form"><div class="dialog-heading"><div><span class="eyebrow">LƯỢT TẢI MỚI</span><h2>Thêm liên kết</h2></div><button type="button" id="close-dialog" class="icon-button" aria-label="Đóng">×</button></div><label for="url">Địa chỉ tải</label><input id="url" type="url" placeholder="https://example.com/file.zip" required autofocus><label for="media-type">Loại tải</label><select id="media-type"><option value="auto">Tự nhận diện (tệp / HLS .m3u8)</option><option value="direct">Tệp trực tiếp</option><option value="hls">Video HLS VOD không DRM</option><option value="dash">Video DASH không DRM</option><option value="youtube">Video YouTube công khai</option><option value="ftp">FTP / FTPS explicit</option></select><p id="media-type-hint" class="hint">Giữ lại các đoạn hoàn tất khi tiếp tục. DASH/YouTube cần công cụ media cài sẵn.</p><button id="inspect-media" type="button" class="secondary">Kiểm tra chất lượng / playlist</button><span id="media-inspect-status" class="hint" role="status"></span>
+  <dialog id="add-dialog"><form id="add-form"><div class="dialog-heading"><div><span class="eyebrow">LƯỢT TẢI MỚI</span><h2>Thêm liên kết</h2></div><button type="button" id="close-dialog" class="icon-button" aria-label="Đóng">×</button></div><label for="url">Địa chỉ tải</label><input id="url" type="url" placeholder="https://example.com/file.zip" required autofocus><label for="media-type">Loại tải</label><select id="media-type"><option value="auto">Tự nhận diện (tệp / HLS .m3u8)</option><option value="direct">Tệp trực tiếp</option><option value="hls">Video HLS VOD không DRM</option><option value="dash">Video DASH không DRM</option><option value="youtube">Video YouTube công khai</option><option value="ftp">FTP / FTPS</option></select><p id="media-type-hint" class="hint">Giữ lại các đoạn hoàn tất khi tiếp tục. DASH/YouTube cần công cụ media cài sẵn.</p><button id="inspect-media" type="button" class="secondary">Kiểm tra chất lượng / playlist</button><span id="media-inspect-status" class="hint" role="status"></span>
 <section id="media-catalog" class="media-catalog" hidden><strong id="media-catalog-title"></strong><button id="clear-media-selection" type="button" class="quiet">Dùng tải mặc định</button>
 <div id="media-format-fields"><label for="media-mode">Nội dung tải</label><select id="media-mode"><option value="video">Video và âm thanh</option><option value="audio">Chỉ âm thanh</option></select><div id="media-video-field"><label for="media-video-format">Chất lượng video</label><select id="media-video-format"></select></div><label for="media-audio-format">Track âm thanh</label><select id="media-audio-format"></select><div id="media-subtitle-field"><label>Phụ đề nhúng (tối đa 8)</label><div id="media-subtitles" class="media-options"></div></div><p id="media-selection-hint" class="hint"></p></div>
 <div id="media-playlist-fields" hidden><p id="playlist-hint" class="hint"></p><button id="playlist-select-all" type="button" class="secondary">Chọn / bỏ chọn tất cả</button><div id="playlist-entries" class="media-options playlist-options"></div></div></section>
@@ -113,7 +114,7 @@
   <dialog id="settings-dialog" aria-label="Thiết lập tải"><form id="settings-form"><div class="dialog-heading"><div><span class="eyebrow">TÙY CHỌN TẢI</span><h2>Thiết lập</h2></div><button id="settings-close" type="button" class="icon-button" aria-label="Đóng thiết lập">×</button></div>
 <section class="settings-section"><h3>Phân loại tệp</h3><label class="check-label"><input id="settings-category" type="checkbox"> Tự phân loại lượt tải mới</label><label for="settings-category-root">Thư mục gốc phân loại</label><div class="folder-input"><input id="settings-category-root"><button id="settings-category-choose" type="button" class="secondary">Chọn gốc…</button></div><p class="hint">Documents, Images, Music, Videos, Archives, Programs và Other. Thư mục được bạn chọn riêng luôn ưu tiên. Không di chuyển tác vụ đã có.</p></section>
 <section class="settings-section"><h3>Quét sau tải</h3><label class="check-label"><input id="settings-scan" type="checkbox"> Gọi antivirus sau khi xuất tệp</label><label for="settings-scanner">Executable antivirus tuyệt đối</label><div class="folder-input"><input id="settings-scanner" autocomplete="off"><button id="settings-scanner-choose" type="button" class="secondary">Chọn executable…</button></div><label for="settings-scanner-args">Đối số JSON, dùng {file} cho đường dẫn tệp</label><input id="settings-scanner-args" value="[]" spellcheck="false"><label for="settings-scan-timeout">Thời gian quét tối đa (giây)</label><input id="settings-scan-timeout" type="number" min="0.1" max="300" step="0.1" value="60"><p class="hint">Chạy executable và argv riêng, không qua shell. Exit 0 là hoàn tất, exit khác hoặc timeout báo lỗi quét. Tệp đã tải vẫn được giữ; FlowDM không tự xóa.</p></section>
-<section class="settings-section"><h3>Proxy của phiên</h3><p id="settings-proxy-info" class="hint"></p><label class="check-label"><input id="settings-proxy-change" type="checkbox"> Cập nhật proxy khi lưu</label><div class="form-grid"><div><label for="settings-proxy-type">Kiểu proxy</label><select id="settings-proxy-type"><option value="none">Không proxy</option><option value="http">HTTP / CONNECT</option><option value="socks5">SOCKS5</option></select></div><div><label for="settings-proxy-host">Máy chủ proxy</label><input id="settings-proxy-host" autocomplete="off"></div><div><label for="settings-proxy-port">Cổng proxy</label><input id="settings-proxy-port" type="number" min="1" max="65535" value="8080"></div></div><div class="form-grid"><div><label for="settings-proxy-user">Tên xác thực proxy</label><input id="settings-proxy-user" autocomplete="off"></div><div><label for="settings-proxy-password">Mật khẩu proxy trong phiên</label><input id="settings-proxy-password" type="password" autocomplete="off"></div></div><p class="hint">Proxy và tài khoản chỉ ở RAM, cần cấu hình lại sau khi mở app. Dừng tải và kiểm tra media trước khi đổi. Không tự chuyển lượt từng dùng proxy sang trực tiếp. FTP/FTPS từ chối khi đang bật proxy.</p></section>
+<section class="settings-section"><h3>Proxy của phiên</h3><p id="settings-proxy-info" class="hint"></p><label class="check-label"><input id="settings-proxy-change" type="checkbox"> Cập nhật proxy khi lưu</label><div class="form-grid"><div><label for="settings-proxy-type">Kiểu proxy</label><select id="settings-proxy-type"><option value="none">Không proxy</option><option value="http">HTTP / CONNECT</option><option value="socks5">SOCKS5</option></select></div><div><label for="settings-proxy-host">Máy chủ proxy</label><input id="settings-proxy-host" autocomplete="off"></div><div><label for="settings-proxy-port">Cổng proxy</label><input id="settings-proxy-port" type="number" min="1" max="65535" value="8080"></div></div><div class="form-grid"><div><label for="settings-proxy-user">Tên xác thực proxy</label><input id="settings-proxy-user" autocomplete="off"></div><div><label for="settings-proxy-password">Mật khẩu proxy trong phiên</label><input id="settings-proxy-password" type="password" autocomplete="off"></div></div><p class="hint">Proxy và tài khoản chỉ ở RAM, cần cấu hình lại sau khi mở app. Dừng tải và kiểm tra media trước khi đổi. Không tự chuyển lượt từng dùng proxy sang trực tiếp. FTP/FTPS qua proxy dùng chế độ thụ động.</p></section>
 <section class="settings-section"><h3>Clipboard và bản trùng</h3><label class="check-label"><input id="settings-clipboard" type="checkbox"> Đề nghị liên kết trong clipboard khi app đang mở</label><p class="hint">Chỉ bật khi bạn chọn. Không lưu lịch sử và không tự tải; query nhạy cảm được ẩn trong đề nghị.</p><label class="check-label"><input id="settings-duplicates" type="checkbox" checked> Cảnh báo trùng URL và định dạng trong hộp thêm link</label></section><p id="settings-error" class="error" hidden></p><div class="dialog-footer"><button id="settings-save" class="primary" type="submit">Lưu thiết lập</button></div></form></dialog>
 <dialog id="ftp-bind-dialog" aria-label="Cấp tài khoản FTP"><form id="ftp-bind-form"><div class="dialog-heading"><h2>Cấp tài khoản FTP</h2><button id="ftp-bind-close" class="icon-button" type="button" aria-label="Đóng tài khoản FTP">×</button></div><p class="hint">Tài khoản chỉ giữ trong RAM. FTP truyền không mã hóa; ưu tiên FTPS. Gắn tài khoản không tự tiếp tục tải.</p><label for="ftp-bind-user">Người dùng FTP</label><input id="ftp-bind-user" autocomplete="off" required><label for="ftp-bind-password">Mật khẩu cấp lại FTP</label><input id="ftp-bind-password" type="password" autocomplete="off"><p id="ftp-bind-error" class="error" hidden></p><div class="dialog-footer"><button id="ftp-bind-save" class="primary" type="submit">Gắn tài khoản</button></div></form></dialog>
   <dialog id="view-dialog"><form id="view-form">
@@ -124,6 +125,19 @@
     </div>
     <label class="check-label"><input id="view-notify" type="checkbox"> Thông báo khi tải xong hoặc gặp lỗi</label>
     <label class="check-label"><input id="view-tray" type="checkbox"> Thu nhỏ xuống khay hệ thống khi đóng cửa sổ</label>
+    <div class="integration-controls">
+      <label for="view-language">Ngôn ngữ</label>
+      <select id="view-language"><option value="vi">Tiếng Việt</option><option value="en">English (beta)</option></select>
+      <input type="file" hidden id="palette-file" accept=".json">
+      <button type="button" class="secondary" id="palette-import">Nhập màu…</button>
+      <span id="palette-name"></span>
+      <button type="button" class="secondary" id="palette-clear">Đặt lại màu</button>
+    </div>
+    <p id="palette-error" role="alert" hidden></p>
+    <div class="integration-toggles">
+      <label class="check-label"><input type="checkbox" id="view-drop"> Cửa sổ thả liên kết nổi</label>
+      <label class="check-label"><input type="checkbox" id="view-shortcut"> Lấy liên kết từ bộ nhớ tạm <kbd id="view-hotkey">Ctrl+Shift+F9</kbd></label>
+    </div>
     <div class="form-grid layout-options"><div><h3>Cột và độ rộng (px)</h3><div id="view-columns"></div></div><div><h3>Nút trên thanh công cụ</h3><div id="view-tools"></div></div></div>
     <p class="hint">Nhấn tiêu đề cột để sắp xếp. Nhấn lần thứ ba để trở về thứ tự hàng đợi.</p>
     <div class="dialog-footer"><button id="view-reset" type="button" class="secondary">Mặc định</button><button id="view-save" type="submit" class="primary">Áp dụng</button></div>
@@ -149,6 +163,7 @@
     <p id="selection-message"></p><label class="check-label" id="selection-sensitive"><input type="checkbox" id="include-query"> Bao gồm cả URL có tham số, có thể chứa khóa truy cập</label>
     <p id="selection-error" class="error" hidden></p><div class="dialog-footer"><button class="primary" id="selection-submit">Đồng ý</button></div>
   </form></dialog>
+  <script src="desktop-options.js"></script>
   <script src="file-types.js"></script>
   <script src="library-model.js"></script>
   <script src="app.js"></script>
@@ -163,6 +178,8 @@
   <script src="desktop-ui.js"></script>
   <script src="sync-ui.js"></script>
   <script src="ftp-browse.js"></script>
+  <script src="rtsp-ui.js"></script>
   <script src="release-check.js"></script>
+  <script src="integration-ui.js"></script>
 </body>
 </html>

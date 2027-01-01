@@ -1,6 +1,7 @@
 const { retryRequest, rangeInfo, contentLength } = require('../core/http-client.cjs');
 const { checkedUrl } = require('../core/policy.cjs');
 const { isStrongEtag } = require('../core/http-resume.cjs');
+const { quotaLimit } = require('../core/http-quota.cjs');
 const { loadPlaylist } = require('../media/hls.cjs');
 function createBrowserAdmission(manager, { timeoutMs = 2000, maxPending = 8, resolveTools = null } = {}) {
   let pending = 0;
@@ -27,7 +28,7 @@ function createBrowserAdmission(manager, { timeoutMs = 2000, maxPending = 8, res
           if (range && (range.start !== 0 || range.end !== 0)) throw new Error('Invalid probe range');
           const total = range?.total ?? contentLength(response);
           if (total !== null && total > manager.maxBytes) throw new Error('Download exceeds size limit');
-          const budget = manager.preferenceInfo?.().settings.quota?.maxBytes;
+          const budget = quotaLimit(manager.preferenceInfo?.().settings.quota, 'http');
           const resumable = range && isStrongEtag({ type: 'etag', value: response.headers.etag });
           if (budget && !resumable && (total === null || total > budget)) {
             throw Error('File cannot fit in one HTTP quota period and cannot safely resume');

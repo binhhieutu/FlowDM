@@ -1,13 +1,15 @@
 'use strict';
-const { checkedDownloadUrl } = require('../core/policy.cjs');
+const { checkedDownloadUrl, isFtpProtocol } = require('../core/policy.cjs');
+const { currentProxy } = require('../core/proxy.cjs');
 const { listFtp } = require('../core/ftp-download.cjs');
 
 function directory(input) {
   try {
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
-        Object.keys(input).some(key=>!['url','credentials'].includes(key))) throw Error();
+        Object.keys(input).some(key=>!['url','credentials','ftpMode'].includes(key)) ||
+        (input.ftpMode !== undefined && !['active','passive'].includes(input.ftpMode))) throw Error();
     const url = checkedDownloadUrl(input.url);
-    if (!['ftp:','ftps:'].includes(url.protocol) || !url.hostname ||
+    if (!isFtpProtocol(url.protocol) || !url.hostname ||
         /[?#\\]/.test(input.url) || /%2f|%5c/i.test(url.pathname)) throw Error();
     if (!url.pathname.endsWith('/')) url.pathname += '/';
     if (input.credentials !== undefined) {
@@ -38,26 +40,33 @@ function listing(base, files) {
 
 function createFtpBrowser(manager, read = listFtp) {
   let active = null;
-  function checkRoute() {
-    if (manager.proxy || manager.configuring || manager.closed) throw Error('Không duyệt FTP khi dùng hoặc đang đổi proxy. FlowDM không tự kết nối trực tiếp.');
+  function checkRoute(route) {
+    if (manager.configuring || manager.closed || route !== manager.proxy || (route && (!route.url || typeof manager.network !== 'function'))) throw Error('Không thể dùng proxy đã chọn. FlowDM không tự kết nối trực tiếp.');
   }
   return {
     get busy() {return !!active;},
     cancel() {active?.abort();return true;},
     async list(input) {
       if (active) throw Error('Đang đọc thư mục FTP. Vui lòng chờ.');
-      checkRoute();
+      const route = manager.proxy;
+      checkRoute(route);
       const base = directory(input);
+      if (route && input.ftpMode === 'active') throw Error('Chọn chế độ FTP Passive khi dùng proxy.');
       const controller = new AbortController();
       active = controller;
       const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
       try {
-        const files = await read({url:base.href,credentials:input.credentials,signal}).catch(error=>{
+        const request = async () => {
+          if (route && currentProxy() !== route.url) throw Object.assign(Error(), {code:'FTP_PROXY'});
+          return read({url:base.href,credentials:input.credentials,ftpMode:input.ftpMode,signal});
+        };
+        const files = await (manager.network ? manager.network(request) : request()).catch(error=>{
+          if (error.code==='FTP_PROXY') throw Error('Không kết nối được qua proxy. FlowDM không tự kết nối trực tiếp.');
           if (error.code==='FTP_AUTH') throw Error('Máy chủ FTP từ chối tài khoản.');
           if (signal.aborted) throw Error('Đã dừng hoặc hết thời gian duyệt FTP.');
           throw Error('Không đọc được thư mục FTP/FTPS. Kiểm tra địa chỉ, quyền truy cập và chứng chỉ.');
         });
-        signal.throwIfAborted();checkRoute();
+        signal.throwIfAborted();checkRoute(route);
         return listing(base, files);
       } finally {active=null;}
     }

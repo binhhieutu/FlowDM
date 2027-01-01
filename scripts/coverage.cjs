@@ -22,7 +22,8 @@ run(['--test', '--test-concurrency=1', 'tests/e2e/desktop-shell.test.cjs'], { ..
 run(['--test', '--test-concurrency=1',
   'tests/e2e/library.test.cjs', 'tests/e2e/batch-sources.test.cjs', 'tests/e2e/transfer-limits.test.cjs',
   'tests/e2e/file-sync.test.cjs', 'tests/e2e/release-check.test.cjs', 'tests/e2e/offline-reader.test.cjs',
-  'tests/e2e/ftp-browse.test.cjs'
+  'tests/e2e/ftp-browse.test.cjs', 'tests/e2e/ftp-routes.test.cjs', 'tests/e2e/site-archive.test.cjs',
+  'tests/e2e/integration17.test.cjs', 'tests/e2e/signed-update.test.cjs', 'tests/e2e/rtsp.test.cjs'
 ], { ...process.env, FLOWDM_COVERAGE_DIR: desktop });
 run(['--test', '--test-concurrency=1', 'tests/e2e/media-selection.test.cjs'], { ...process.env, FLOWDM_COVERAGE_DIR: desktop });
 for (const directory of [unit, desktop]) for (const file of fs.readdirSync(directory)) {

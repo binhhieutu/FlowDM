@@ -199,10 +199,13 @@
     later.disabled=primary.disabled;
     new MutationObserver(()=>{later.disabled=primary.disabled;}).observe(primary,{attributes:true,attributeFilter:['disabled']});
   }
-  let waitingLinks=null;
+  let waitingLinks=[];
   function openLinks(links) {
     if (!links.length) return;
-    if (document.querySelector('dialog[open]')) { waitingLinks=links;return; }
+    if (document.querySelector('dialog[open]')) {
+      if (waitingLinks.length >= 32) { toast('Đã có 32 nhóm liên kết chờ duyệt. Hãy duyệt trước khi thêm.');return; }
+      waitingLinks=[...waitingLinks,links];return;
+    }
     if (links.length>1) { window.batchUI.open(links.join('\n')); return; }
     showAdd(); $('media-type').value='auto';$('filename').value='';$('start-at').value='';
     $('url').value=links[0];$('url').dispatchEvent(new Event('input'));
@@ -218,7 +221,7 @@
       if(!links.length || links.length>1000 || text.length>524288) throw Error();
       for(const link of links) {
         const url=new URL(link);
-        if(url.username || url.password || !/^(https?|ftps?):$/.test(url.protocol) || (links.length>1 && /^ftp/.test(url.protocol))) throw Error();
+        if(url.username || url.password || !/^(https?|ftps?|ftps\+implicit):$/.test(url.protocol) || (links.length>1 && /^ftp/.test(url.protocol))) throw Error();
       }
       openLinks(links);
     } catch { toast('Thả một URL tải hoặc danh sách liên kết HTTP/HTTPS hợp lệ.'); }
@@ -237,7 +240,11 @@
       if(id==='selection-dialog')pending=null;
     });
   }
-  document.addEventListener('close',()=>{if(waitingLinks && !document.querySelector('dialog[open]')){const links=waitingLinks;waitingLinks=null;openLinks(links);}},true);
+  document.addEventListener('close',()=>{
+    if (waitingLinks.length && !document.querySelector('dialog[open]')) {
+      const [links,...remaining]=waitingLinks;waitingLinks=remaining;openLinks(links);
+    }
+  },true);
   let rateTask=null;
   function rateControl(task) {
     const editable=(!task.mediaType || task.mediaType==='direct') && ['paused','queued','downloading','failed'].includes(task.status);

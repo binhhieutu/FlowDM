@@ -1,0 +1,15 @@
+#view-form .integration-controls { display:grid; grid-template-columns:auto minmax(105px,1fr) auto minmax(80px,1fr) auto; gap:8px; align-items:center; border-top:1px solid var(--line); margin-top:10px; padding-top:10px; }
+#view-form .integration-controls label {margin:0;}
+.integration-toggles {display:flex; gap:8px 20px;flex-wrap:wrap;}
+#palette-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#palette-error {color:#b42318;}
+[data-theme="dark"] #palette-error {color:#ffb6a7;}
+#view-hotkey {margin-inline-start:5px;font:11px system-ui;padding:1px 4px;border:1px solid var(--line);border-radius:3px;}
+:root:not([data-theme="dark"]) [data-filter].selected b {color:#44556b;}
+:root[data-palette] button.primary:not(:disabled) {background:var(--pack-accent);border-color:var(--pack-accent);color:white;}
+:root[data-palette] button.primary:not(:disabled):hover {filter:brightness(.88);}
+:root[data-palette] input[type=checkbox] {accent-color:var(--pack-accent);}
+:root[data-palette]:not([data-theme="dark"]) nav button.selected,
+:root[data-palette]:not([data-theme="dark"]) .task.selected {background:var(--pack-selection);color:#18324c;}
+:root[data-palette][data-theme="dark"] nav button.selected,
+:root[data-palette][data-theme="dark"] .task.selected {box-shadow:inset 3px 0 var(--pack-selection);}

@@ -15,6 +15,15 @@ test('real public YouTube downloads through desktop and contains playable video 
   t.after(() => app.close()); const page = await app.firstWindow(); await page.waitForFunction(() => !!window.flow);
   const info = await page.evaluate(() => window.flow.info()); assert.equal(info.data.mediaTools.ready, true, JSON.stringify(info));
   const proxyMode = process.env.FLOWDM_LIVE_PROXY || '';
+  const meter = process.env.FLOWDM_LIVE_QUOTA === '1';
+  if (meter) {
+    const configured = await page.evaluate(async () => {
+      const { settings } = (await window.flow.preferences()).data;
+      const quota = { maxBytes: 100 * 1048576, hours: 1, byFamily: { external: 50 * 1048576 } };
+      return window.flow.configure({ settings: { ...settings, quota } });
+    });
+    assert.ok(configured.ok, configured.error);
+  }
   assert.ok(['', 'http', 'socks5'].includes(proxyMode), 'Use http or socks5 for FLOWDM_LIVE_PROXY');
   const socks = proxyMode === 'socks5';
   const fixture = proxyMode ? await createProxyFixture(t, { requireAuth: true, socks }) : null;
@@ -38,6 +47,11 @@ test('real public YouTube downloads through desktop and contains playable video 
   }
   assert.equal(task?.status, 'completed', JSON.stringify(task)); assert.equal(task.mediaType, 'youtube'); assert.equal(task.connections, connections);
   const downloadMilliseconds = Date.now() - began;
+  const usage = (await page.evaluate(() => window.flow.preferences())).data.quota;
+  if (meter) {
+    assert.ok(usage.usedBytes > 0 && usage.usedBytes <= 50 * 1048576);
+    assert.equal(usage.usedBytes, usage.byFamily.external);
+  }
   const probe = spawnSync(process.env.FLOWDM_FFPROBE || 'ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', task.path], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
   assert.equal(probe.status, 0, probe.stderr); const metadata = JSON.parse(probe.stdout);
   assert.ok(metadata.streams.some(stream => stream.codec_type === 'video')); assert.ok(metadata.streams.some(stream => stream.codec_type === 'audio'));
@@ -53,6 +67,7 @@ test('real public YouTube downloads through desktop and contains playable video 
   assert.equal(fullDecode.status, 0, fullDecode.stderr); assert.equal(fullDecode.stderr, '');
   await fs.mkdir('test-results', { recursive: true }); await page.screenshot({ path: 'test-results/youtube-v4.png' });
   const report = { at: new Date().toISOString(), source: process.env.FLOWDM_LIVE_YOUTUBE, appVersion: info.data.version, packaged: !!process.env.FLOWDM_EXECUTABLE, connections, downloadMilliseconds, path: task.path, bytes: task.totalBytes, sha256: task.sha256, duration, streams: metadata.streams.map(stream => ({ type: stream.codec_type, codec: stream.codec_name, width: stream.width, height: stream.height })), decodedBeginningAndEnd: true, wholeFileDecoded: true };
+  if (meter) report.quotaBytes = usage.usedBytes;
   if (fixture) {
     const connects = fixture.events.filter(event => event.type === (socks ? 'socks-connect' : 'http-connect'));
     const tunnels = pattern => connects.filter(event => pattern.test(socks ? event.host + ':' + event.port : event.url)).length;

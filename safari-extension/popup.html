@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gửi đến FlowDM</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Gửi đến FlowDM</h1>
+  <label for="address">Địa chỉ tải</label>
+  <input id="address" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.org/file.zip" maxlength="32768">
+  <button type="button" id="current">Lấy địa chỉ trang hiện tại</button>
+  <p id="status" role="status">Dán liên kết HTTP hoặc HTTPS. Không gửi liên kết có tham số truy vấn.</p>
+  <a id="open" rel="noreferrer" hidden>Xem trước trong FlowDM</a>
+  <small>Cần cài FlowDM trên máy Mac. Bạn chọn thư mục và xác nhận tải trong ứng dụng.</small>
+  <script src="preview.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -20,6 +20,9 @@ const { ClipboardWatcher } = require('./core/clipboard-policy.cjs');
 const { assertProfileReady } = require('./tools/profile-snapshot.cjs');
 const { manualUpdateInfo } = require('./tools/update-manifest.cjs');
 const { createReleaseCheck } = require('./tools/release-check.cjs');
+const { createSignedUpdate } = require('./tools/signed-update.cjs');
+const { createDropTarget } = require('./desktop/drop-target.cjs');
+const { localizedMenu } = require('./ui/desktop-options.js');
 const { menuTemplate } = require('./desktop/menu.cjs');
 const { notificationState } = require('./ui/library-model.js');
 
@@ -31,7 +34,15 @@ let manager; let win; let bridge; let browserSetup; let credentialRebind; let cl
 let batches; let stagedBatch = null; let fileSync; let ftpBrowser;
 let clipboardWatcher;
 let tray; let rendererReady = false; let rendererResponsive = false; let handlersReady = false;
-let pendingLinks = readLaunchLinks(process.argv);
+const launchLinks = readLaunchLinks(process.argv);
+let pendingLinks = launchLinks.length ? [launchLinks] : [];
+let desktopIntegration;
+function openExternalLinks(links) {
+  if (closing) return;
+  if (links.length && pendingLinks.length < 32) pendingLinks=[...pendingLinks,links];
+  if (!win && handlersReady) createWindow();
+  showWindow(); flushLinks();
+}
 let pendingCommands = [];
 const exportsInProgress = new Set();
 function exportFile(work) {
@@ -60,7 +71,7 @@ function sendCommand(command) {
 }
 function flushLinks() {
   if (!rendererReady || !pendingLinks.length) return;
-  win.webContents.send('flow:openLinks', pendingLinks);
+  for (const links of pendingLinks) win.webContents.send('flow:openLinks', links);
   pendingLinks = [];
 }
 function setTray(enabled) {
@@ -83,13 +94,16 @@ function setTray(enabled) {
 
 // Electron may append launch flags or reorder argv in the primary process.
 // Parse the original argv once and revalidate its payload at the receiver.
-if (!app.requestSingleInstanceLock({ links: pendingLinks })) app.quit();
+if (!app.requestSingleInstanceLock({ links: launchLinks })) app.quit();
 else {
+  app.on('open-url',(event,url)=>{
+    event.preventDefault();
+    const links=readLaunchLinks([url]);
+    if (links.length) openExternalLinks(links);
+  });
   app.on('second-instance', (_event, argv, _cwd, extra) => {
     const links = readLaunchLinks(Array.isArray(extra?.links) ? ['--add', ...extra.links] : argv);
-    if (links.length) pendingLinks = links;
-    if (!win && handlersReady && !closing) createWindow();
-    showWindow(); flushLinks();
+    openExternalLinks(links);
   });
   app.whenReady().then(async () => {
     await assertProfileReady(dataDir);
@@ -171,7 +185,7 @@ function createWindow() {
     pendingCommands.forEach(sendCommand); pendingCommands = []; flushLinks();
     if (stagedBatch) { win.webContents.send('flow:batchPreview', stagedBatch); stagedBatch = null; }
   });
-  win.on('closed', () => { win = null; rendererReady = false; });
+  win.on('closed', () => { win = null; rendererReady = false; desktopIntegration?.dispose(); });
 }
 
 function installHandlers() {
@@ -183,8 +197,18 @@ function installHandlers() {
     catch (error) { return { ok: false, error: error.message }; }
   });
   handle('info', async () => ({ version: app.getVersion(), platform: process.platform, downloadDir, bridgeAvailable: !!bridge, bridgeError, browser: await browserSetup.info(), mediaTools: await mediaToolStatus() }));
-  handle('updateInfo', () => manualUpdateInfo(app.getVersion()));
-  handle('checkRelease', createReleaseCheck({ currentVersion: app.getVersion(), hasProxy: () => Boolean(manager.proxy) }));
+  desktopIntegration=createDropTarget({ BrowserWindow,ipcMain,clipboard,globalShortcut:require('electron').globalShortcut,
+    onMenu:lang=>Menu.setApplicationMenu(Menu.buildFromTemplate(localizedMenu(menuTemplate(process.platform,sendCommand),lang))),
+    onLinks:openExternalLinks,onClosed:()=>{ if (rendererReady) win.webContents.send('flow:dropClosed'); } });
+  handle('configureIntegration',input=>desktopIntegration.configure(input));
+  const hasProxy=()=>Boolean(manager.proxy || manager.configuring);
+  const checkRelease=createReleaseCheck({currentVersion:app.getVersion(),hasProxy});
+  const signed=createSignedUpdate({currentVersion:app.getVersion(),cacheRoot:app.getPath('userData'),hasProxy,checkRelease});
+  handle('updateInfo', () => signed.info());
+  handle('checkRelease', checkRelease);
+  handle('stageUpdate', input => exportFile(() => signed.stage(input)));
+  handle('cancelUpdate', () => signed.cancel());
+  app.once('before-quit', () => signed.cancel());
   handle('openReleasePage', async () => { await shell.openExternal(manualUpdateInfo(app.getVersion()).releasePage); return true; });
   handle('browserInfo', () => browserSetup.info());
   handle('browserExport', async browser => { const directory = await browserSetup.prepareExtension(browser); const error = await shell.openPath(directory); if (error) throw new Error(error); return directory; });
@@ -197,10 +221,16 @@ function installHandlers() {
   handle('browseFtp', input => { manager.cancelPower(); return ftpBrowser.list(input); });
   handle('cancelFtpBrowse', () => ftpBrowser.cancel());
   app.once('before-quit', () => ftpBrowser.cancel());
+  const rtsp = require('./media/rtsp.cjs').createRtspRecorder(manager, downloadDir);
+  handle('recordRtsp', input => exportFile(() => rtsp.record(input)));
+  handle('cancelRtsp', () => rtsp.cancel());
+  app.once('before-quit', () => rtsp.cancel());
   handle('configure', input => {
+    if (rtsp.busy) throw Error('Dừng ghi RTSP trước khi đổi cài đặt.');
     if (Object.hasOwn(input || {}, 'proxy')) {
       if (ftpBrowser.busy) throw Error('Dừng duyệt FTP trước khi đổi proxy.');
-      if (batches.listGrabs()[0]?.status === 'running') throw Error('Stop Site Grabber before changing proxy');
+      if (signed.busy) throw Error('Dừng tải bản cập nhật trước khi đổi proxy.');
+      if (batches.archiving || batches.listGrabs()[0]?.status === 'running') throw Error('Stop Site Grabber before changing proxy');
     }
     return manager.configure(input);
   });
@@ -212,6 +242,7 @@ function installHandlers() {
   handle('startGrab', input => { manager.cancelPower(); return manager.network(() => batches.startGrab(input)); });
   handle('cancelGrab', input => batches.cancelGrab(input));
   handle('saveOffline', input => exportFile(() => batches.saveOffline(input, options => dialog.showSaveDialog(win, options))));
+  handle('saveArchive', input => exportFile(() => batches.saveArchive(input, options => dialog.showOpenDialog(win, options))));
   handle('listGrabs', () => batches.listGrabs());
   handle('listSync', () => fileSync.list());
   handle('saveSync', input => fileSync.save(input));
@@ -268,7 +299,7 @@ function installHandlers() {
   });
   handle('add', input => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Thông tin tải không hợp lệ.');
-    const allowed = ['url', 'filename', 'connections', 'directory', 'startAt', 'speedLimit', 'mediaType', 'selection', 'catalogId', 'queueId', 'ftpCredentials', 'allowDuplicate', 'httpCredentials', 'description', 'startPaused'];
+    const allowed = ['url', 'filename', 'connections', 'directory', 'startAt', 'speedLimit', 'mediaType', 'selection', 'catalogId', 'queueId', 'ftpCredentials', 'ftpMode', 'allowDuplicate', 'httpCredentials', 'description', 'startPaused'];
     if (Object.keys(input).some(key => !allowed.includes(key))) throw new Error('Tham số không được hỗ trợ.');
     if (input.allowDuplicate !== undefined && typeof input.allowDuplicate !== 'boolean') throw Error('Invalid duplicate consent');
     return manager.add({ ...input, checkDuplicate: true });
@@ -325,6 +356,7 @@ app.on('before-quit', event => {
   if (closing || !manager) return;
   event.preventDefault(); closing = true;
   setTray(false);
+  desktopIntegration?.dispose();
   clipboardWatcher?.close();
   Promise.allSettled([...exportsInProgress, fileSync?.close(), batches?.close(), credentialRebind?.close(), manager.close(), bridge?.close(), browserSetup?.waitForIdle()]).then(() => app.quit());
 });

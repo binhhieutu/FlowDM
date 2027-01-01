@@ -8,6 +8,7 @@
   let dialogEpoch = 0; let initializing = false;
   const currentDialog = epoch => epoch === dialogEpoch && el('batch-dialog').open;
   let offlinePages = 0, savingReader = false;
+  let archivePages = 0, archiving = false, scannedSeed = '';
   const liveView = epoch => epoch === viewEpoch && el('batch-dialog').open;
   async function invoke(method, input) { const result = await window.flow[method](input); if (!result.ok) throw Error(result.error); return result.data; }
   function failure(error) { el('batch-error').textContent = error.message; el('batch-error').hidden = false; }
@@ -31,8 +32,8 @@
     const toolbar = el('batch-preview').closest('.batch-toolbar');
     const picker = sourceButton('batch-import-file', 'Mở tệp…');
     const file = document.createElement('input');
-    Object.assign(file, { id: 'batch-file', type: 'file', hidden: true, accept: '.txt,.lst,.htm,.html' });
-    picker.title = 'Mở danh sách TXT hoặc trang HTML dùng UTF-8';
+    Object.assign(file, { id: 'batch-file', type: 'file', hidden: true, accept: '.txt,.lst,.htm,.html,.ef2' });
+    picker.title = 'TXT, HTML hoặc EF2 dùng UTF-8. EF2 chỉ nhập URL, bỏ qua các tiêu đề riêng tư.';
     picker.addEventListener('click', () => file.click());
     file.addEventListener('change', () => {
       const item = file.files[0]; file.value = '';
@@ -63,20 +64,48 @@
     const save = sourceButton('grab-offline', 'Lưu bản đọc…');
     save.title = 'Lưu văn bản và liên kết giữa các trang đã quét vào một tệp HTML ngoại tuyến';
     save.addEventListener('click', saveReader);
-    el('grab-cancel').after(save);
+    const archive = sourceButton('grab-archive', 'Lưu trang web…');
+    archive.title = 'Tải thêm CSS và ảnh công khai cùng nguồn, rồi tạo thư mục mới có index.html';
+    archive.addEventListener('click', saveArchive);
+    el('grab-cancel').after(save, archive);
+    const scripts = inputField('grab-scripts', 'Lưu thêm tệp JavaScript cùng nguồn dưới dạng văn bản chỉ để đọc', { type: 'checkbox' });
+    scripts.className = 'check-label'; scripts.prepend(scripts.lastElementChild);
+    el('grab-status').before(scripts);
     const description = document.createElement('p');
     description.className = 'hint';
-    description.textContent = 'Bản đọc ngoại tuyến chỉ gồm văn bản và liên kết nội bộ từ lần quét thủ công gần nhất. Trang riêng tư, URL có tham số và nội dung vượt giới hạn sẽ được bỏ qua.';
+    description.textContent = 'Bản đọc chỉ lưu chữ. Lưu trang web tải thêm tối đa 64 tài nguyên cùng nguồn, gồm CSS và ảnh. Bỏ qua URL có tham số và nội dung riêng tư.';
     el('grab-status').before(description);
     el('grab-seed').addEventListener('input', () => {
-      if (offlinePages) {
-        offlinePages = 0; controls();
+      if (offlinePages || archivePages) {
+        offlinePages = archivePages = 0; el('grab-scripts').checked = false; controls();
         el('grab-status').textContent = 'Trang bắt đầu đã đổi. Hãy quét lại để lưu bản đọc.';
       }
     });
   }
+  async function saveArchive() {
+    if (savingReader || archiving || busy || grabbing || !archivePages || !grabId || grabEpoch !== viewEpoch) return;
+    if (scannedSeed !== el('grab-seed').value.trim()) return failure(Error('Trang bắt đầu đã đổi. Hãy quét lại trước khi lưu.'));
+    const id = grabId, epoch = viewEpoch, scripts = el('grab-scripts').checked;
+    const previous = el('grab-status').textContent;
+    archiving = true; controls(); el('batch-error').hidden = true;
+    el('grab-status').textContent = 'Chọn nơi lưu trang web…';
+    try {
+      const saved = await invoke('saveArchive', { id, scripts });
+      if (!liveView(epoch) || grabId !== id) return;
+      if (!saved) { el('grab-status').textContent = previous; return; }
+      const counts = [saved.pages + ' trang', saved.images + ' ảnh', saved.stylesheets + ' CSS', saved.scripts + ' mã nguồn'];
+      if (saved.skipped) counts.push('bỏ qua ' + saved.skipped + ' tài nguyên');
+      el('grab-status').textContent = 'Đã lưu ' + counts.join(' · ') + '. Mở ' + saved.folder + '/index.html để xem.';
+    } catch (error) {
+      if (liveView(epoch) && grabId === id) {
+        el('grab-status').textContent = 'Chưa lưu trang web.';
+        failure(error);
+      }
+    } finally { archiving = false; el('grab-scripts').checked = false; controls(); }
+  }
   async function saveReader() {
-    if (savingReader || busy || grabbing || !offlinePages || !grabId || grabEpoch !== viewEpoch) return;
+    if (savingReader || archiving || busy || grabbing || !offlinePages || !grabId || grabEpoch !== viewEpoch) return;
+    if (scannedSeed !== el('grab-seed').value.trim()) return failure(Error('Trang bắt đầu đã đổi. Hãy quét lại trước khi lưu.'));
     const id = grabId, epoch = viewEpoch;
     savingReader = true; controls(); el('batch-error').hidden = true;
     try {
@@ -89,13 +118,17 @@
   }
   function controls() {
     el('batch-count').textContent = `${entries.filter(entry => `${entry.text || ''} ${entry.url}`.toLocaleLowerCase().includes(el('batch-filter').value.toLocaleLowerCase())).length}/${entries.length} liên kết · ${selected.size} đã chọn`;
-    el('batch-submit').disabled = initializing || !el('batch-directory').value || busy || grabbing || !selected.size;
+    el('batch-submit').disabled = initializing || !el('batch-directory').value || busy || grabbing || archiving || !selected.size;
     el('batch-submit').textContent = `Tạo ${selected.size} lượt tải đã chọn`;
-    el('batch-preview').disabled = busy || grabbing; el('grab-start').disabled = busy || grabbing;
-    el('grab-cancel').disabled = !grabbing; el('batch-select-visible').disabled = busy || grabbing || !entries.length;
-    el('grab-seed').disabled = grabbing || savingReader;
-    el('grab-offline').disabled = savingReader || busy || grabbing || !offlinePages || !grabId || grabEpoch !== viewEpoch;
-    for (const id of ['range-preview', 'batch-import-file', 'batch-range-toggle', 'grab-assets', 'grab-include', 'grab-exclude']) el(id).disabled = busy || grabbing;
+    el('batch-preview').disabled = busy || grabbing || archiving; el('grab-start').disabled = busy || grabbing || archiving;
+    el('grab-cancel').disabled = !grabbing && !archiving; el('batch-select-visible').disabled = busy || grabbing || !entries.length;
+    el('grab-cancel').textContent = archiving ? 'Dừng lưu' : 'Dừng lấy link';
+    el('grab-seed').disabled = grabbing || savingReader || archiving;
+    const cannotSave = savingReader || archiving || busy || grabbing || !grabId || grabEpoch !== viewEpoch;
+    el('grab-offline').disabled = cannotSave || !offlinePages;
+    el('grab-archive').disabled = el('grab-scripts').disabled = cannotSave || !archivePages;
+    el('batch-text').disabled = archiving;
+    for (const id of ['range-preview', 'batch-import-file', 'batch-range-toggle', 'grab-assets', 'grab-include', 'grab-exclude']) el(id).disabled = busy || grabbing || archiving;
   }
   function render() {
     const query = el('batch-filter').value.toLocaleLowerCase();
@@ -138,7 +171,7 @@
     const freshText = typeof text === 'string';
     const epoch = freshText || !el('batch-dialog').open ? ++viewEpoch : viewEpoch;
     if (freshText) {
-      const previous = grabbing ? grabId : null; grabId = null; grabbing = false;
+      const previous = grabbing || archiving ? grabId : null; grabId = null; grabbing = false;
       const operation = { kind: 'stage' }; busy = operation; controls();
       try { if (previous) await invoke('cancelGrab', { id: previous }); }
       catch (error) { if (epoch === viewEpoch) failure(error); }
@@ -159,22 +192,28 @@
     finally { if (currentDialog(dialog)) { initializing = false; controls(); } }
   }
   async function cancelGrab() {
+    if (grabId && archiving) {
+      try { await invoke('cancelGrab', { id: grabId }); } catch (error) { failure(error); }
+      return;
+    }
     if (!grabId || !grabbing) return;
     try { applyGrab(await invoke('cancelGrab', { id: grabId })); } catch (error) { failure(error); }
   }
   async function close() {
-    viewEpoch++; const previous = grabbing ? grabId : null; grabId = null; grabbing = false;
+    viewEpoch++; const previous = grabbing || archiving ? grabId : null; grabId = null; grabbing = false;
+    el('grab-scripts').checked = false;
     if (busy?.kind !== 'submit') busy = null;
     el('batch-dialog').close(); controls();
     if (previous) { try { await invoke('cancelGrab', { id: previous }); } catch (error) { toast(error.message); } }
   }
   async function fileSource(file) {
     if (file.size > 512 * 1024) throw Error('Tệp danh sách vượt quá 512 KiB.');
-    if (!/\.(?:txt|lst|html?)$/i.test(file.name)) throw Error('Chọn tệp TXT, LST, HTML hoặc HTM.');
+    if (!/\.(?:txt|lst|html?|ef2)$/i.test(file.name)) throw Error('Chọn tệp TXT, LST, HTML, HTM hoặc EF2.');
     const data = await file.arrayBuffer();
     let text;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(data); }
     catch { throw Error('Tệp có ký tự không hợp lệ. Hãy lưu lại ở định dạng UTF-8.'); }
+    if (/\.ef2$/i.test(file.name)) return { text:window.desktopOptions.parseEF2(text) };
     return /\.html?$/i.test(file.name) ? { html: text } : { text };
   }
   async function preview(source = {}) {
@@ -207,17 +246,19 @@
   function applyGrab(snapshot) {
     if (grabEpoch !== viewEpoch || !snapshot || (grabId && snapshot.id !== grabId) || (!grabId && !grabbing)) return;
     offlinePages = snapshot.status === 'completed' ? snapshot.offlinePages || 0 : 0;
+    archivePages = snapshot.status === 'completed' ? snapshot.archivePages || 0 : 0;
     grabId = snapshot.id; grabbing = snapshot.status === 'running'; replaceEntries(snapshot.links || []);
     const state = { running: 'Đang lấy link', completed: 'Hoàn tất', cancelled: 'Đã dừng', failed: 'Lỗi' }[snapshot.status] || snapshot.status;
     el('grab-status').textContent = `${state} · ${snapshot.pages || 0} trang · ${(snapshot.links || []).length} liên kết · ${(snapshot.errors || []).length} lỗi`;
-    if (snapshot.status === 'completed') el('grab-status').textContent += ' · ' + offlinePages + ' trang có thể lưu';
+    if (snapshot.status === 'completed') el('grab-status').textContent += ' · Có thể lưu ' + offlinePages + ' trang chữ và ' + archivePages + ' trang web';
     if (snapshot.error) failure(Error(snapshot.error));
     message('Kết quả chỉ để xem trước. Chọn link và đích lưu rồi tạo lượt tải.'); render();
   }
   async function startGrab() {
     if (busy || grabbing) return; const epoch = ++viewEpoch; grabEpoch = epoch; grabbing = true; grabId = null; selected.clear(); replaceEntries([]); el('batch-error').hidden = true; el('grab-status').textContent = 'Đang lấy link';
     try {
-      offlinePages = 0; el('batch-filter').value = '';
+      offlinePages = archivePages = 0; el('batch-filter').value = '';
+      scannedSeed = el('grab-seed').value.trim(); el('grab-scripts').checked = false;
       const result = await invoke('startGrab', {
         seed: el('grab-seed').value.trim(), maxDepth: Number(el('grab-depth').value), maxPages: Number(el('grab-pages').value),
         include: el('grab-include').value, exclude: el('grab-exclude').value, assets: el('grab-assets').checked
@@ -229,7 +270,7 @@
   }
   prepareSources();
   function showProjectUrls(urls, epoch) {
-    if (!liveView(epoch) || busy || grabbing) return false;
+    if (!liveView(epoch) || busy || grabbing || archiving) return false;
     viewEpoch++; selected.clear(); el('batch-filter').value = ''; el('batch-error').hidden = true;
     replaceEntries(urls);
     message('Liên kết mới của dự án. Chọn tệp trước khi tải.');
@@ -244,8 +285,12 @@
   el('batch-choose-directory').addEventListener('click', chooseDirectory);
   el('grab-start').addEventListener('click', startGrab); el('grab-cancel').addEventListener('click', cancelGrab);
   window.flow.onGrabChange?.(snapshot => {
+    if (snapshot?.archiveRequests) {
+      if (archiving && snapshot.id === grabId && liveView(grabEpoch)) el('grab-status').textContent = 'Đang lấy tài nguyên thứ ' + snapshot.archiveRequests + '…';
+      return;
+    }
     if (!snapshot?.projectId) applyGrab(snapshot);
-    else if (offlinePages) { offlinePages = 0; controls(); el('grab-status').textContent = 'Dự án vừa quét. Hãy quét thủ công lại để lưu bản đọc.'; }
+    else if (offlinePages || archivePages) { offlinePages = archivePages = 0; controls(); el('grab-status').textContent = 'Dự án vừa quét. Hãy quét thủ công lại để lưu bản đọc.'; }
   });
   window.flow.onBatchPreview?.(payload => open(payload.text));
   window.flow.onQueueChange?.(() => { if (el('batch-dialog').open) void queues(); });

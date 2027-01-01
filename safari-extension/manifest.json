@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "FlowDM for Safari",
+  "version": "0.17.0",
+  "description": "Chọn một địa chỉ HTTP hoặc HTTPS để xem trước trong FlowDM trên macOS.",
+  "permissions": ["activeTab"],
+  "action": {
+    "default_title": "Gửi đến FlowDM",
+    "default_popup": "popup.html"
+  }
+}

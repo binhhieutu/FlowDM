@@ -3,6 +3,21 @@
   const flow = window.flow;
   if (!flow.browseFtp) return;
   const options = $('ftp-options'), url = $('url'), user = $('ftp-user'), password = $('ftp-password');
+  const settings = element('div','form-grid');
+  function selector(id, text, choices) {
+    const field=element('div'), label=element('label','',text), control=element('select');
+    control.id=id;label.htmlFor=id;
+    control.append(...choices.map(([value,title])=>new Option(title,value)));
+    field.append(label,control);settings.append(field);
+    return control;
+  }
+  const security=selector('ftp-security','Giao thức',[
+    ['ftp','FTP'],['ftps','FTPS explicit · 21'],['ftps+implicit','FTPS implicit · 990']
+  ]);
+  const mode=selector('ftp-mode','Chế độ dữ liệu',[
+    ['passive','Passive · thụ động'],['active','Active · chủ động']
+  ]);
+  options.prepend(settings);
   const browse = element('button','secondary','Duyệt thư mục FTP…');
   browse.type='button';browse.id='ftp-browse';
   const status = element('p','hint','Nhập URL thư mục rồi bấm Duyệt để chọn một tệp.');
@@ -40,7 +55,7 @@
     try {
       if (!user.value && password.value) throw Error('Nhập tài khoản FTP hoặc xóa mật khẩu để duyệt ẩn danh.');
       const credentials=user.value?{user:user.value,password:password.value}:undefined;
-      const result=await flow.browseFtp({url:address,credentials});
+      const result=await flow.browseFtp({url:address,credentials,ftpMode:mode.value});
       if (generation!==request || !options.closest('dialog').open || address!==url.value.trim()) return;
       if (!result.ok) throw Error(result.error);
       const {parent,entries:items,skipped}=result.data;
@@ -68,14 +83,25 @@
     status.textContent='Đã chọn '+entry.name+' · '+bytes(entry.size);$('submit-download').focus();
   };
   browse.onclick=load;select.onchange=showChoice;
+  security.onchange=()=>{
+    const address=url.value.trim();
+    if (address && !/^(ftp|ftps|ftps\+implicit):\/\//i.test(address)) {
+      window.settingsUI.ftpHint();status.className='error';
+      status.textContent='Nhập địa chỉ FTP hoặc xóa địa chỉ cũ trước khi đổi giao thức.';url.focus();return;
+    }
+    url.value=security.value+'://'+address.replace(/^(ftp|ftps|ftps\+implicit):\/\//i,'');
+    url.dispatchEvent(new Event('input'));
+    if (!address) url.focus();
+  };
+  mode.onchange=()=>{clear();window.settingsUI.ftpHint();};
   select.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();choose.click();}});
   url.addEventListener('input',reset);
   $('media-type').addEventListener('change',reset);
-  $('add-dialog').addEventListener('close',reset);
+  $('add-dialog').addEventListener('close',()=>{reset();mode.value='passive';});
   for (const field of [user,password]) field.addEventListener('input',()=>{clear();credentialUrl=url.value.trim();});
   $('add-form').addEventListener('submit',event=>{
     if (!options.hidden && !validCredentials()) {event.preventDefault();event.stopImmediatePropagation();return;}
-    if(options.hidden || (!pending && !entries.length && !/^ftps?:\/\/[^/]+(?:\/.*\/|\/)?$/i.test(url.value.trim())))return;
+    if(options.hidden || (!pending && !entries.length && !/^(ftp|ftps|ftps\+implicit):\/\/[^/]+(?:\/.*\/|\/)?$/i.test(url.value.trim())))return;
     event.preventDefault();event.stopImmediatePropagation();
     status.textContent='Chọn một tệp trong thư mục trước khi tải.';status.className='error';
   },true);

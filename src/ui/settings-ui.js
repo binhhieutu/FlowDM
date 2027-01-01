@@ -2,13 +2,14 @@
 (() => {
   if (!window.flow.preferences || !document.getElementById('settings-button')) return;
   const el = id => document.getElementById(id);
+  const families = { http: 'HTTP / HTTPS', ftp: 'FTP / FTPS', hls: 'HLS', external: 'DASH / YouTube' };
   let state; let epoch = 0; let suggestion = null; let ftpTask = null;
   async function invoke(method, ...args) { const result = await window.flow[method](...args); if (!result.ok) throw Error(result.error); return result.data; }
   function error(value) {
     const message = el('settings-error'); message.textContent = value.message; message.hidden = false;
     if (value instanceof SyntaxError) window.desktopUI?.showSettingsTab('scan');
     else if (/Phân loại tệp/.test(value.message)) window.desktopUI?.showSettingsTab('category');
-    else if (/máy chủ|Giới hạn tải|Tạm dừng tất cả|Hạn mức HTTP/.test(value.message)) window.desktopUI?.showSettingsTab('general');
+    else if (/máy chủ|Giới hạn tải|Tạm dừng tất cả|Hạn mức/.test(value.message)) window.desktopUI?.showSettingsTab('general');
     message.scrollIntoView({ block: 'nearest' });
   }
   const create = (tag, text = '', className = '') => {
@@ -71,10 +72,13 @@
       create('p', 'Tốc độ chia đều theo số lượt tối đa. Từng hàng đợi và tệp vẫn có thể giới hạn thấp hơn.', 'hint'),
       create('p', 'Quy tắc áp dụng theo tên máy chủ gốc, bỏ qua cổng. Tạm dừng tất cả trước khi đổi tốc độ hoặc quy tắc.', 'hint'), sites, newSite);
     const quota = create('div', '', 'form-grid');
-    field(quota, 'Hạn mức HTTP (MiB, 0 là tắt)', 'quota-mib', 0, { min: 0, max: 1048576, id: 'settings-quota-mib' });
+    field(quota, 'Tổng dung lượng (MiB)', 'quota-mib', 0, { min: 0, max: 1048576, id: 'settings-quota-mib' });
     field(quota, 'Chu kỳ (giờ)', 'quota-hours', 1, { max: 168, id: 'settings-quota-hours' });
+    for (const [key, title] of Object.entries(families))
+      field(quota, title + ' (MiB)', 'quota-' + key, 0, { min: 0, max: 1048576, id: 'settings-quota-' + key });
     const usage = create('p', '', 'hint'); usage.id = 'settings-quota-usage';
-    general.append(quota, usage, create('p', 'Chỉ tính dữ liệu tệp HTTP/HTTPS trực tiếp, không tính thăm dò, FTP hay video phân đoạn. Hết hạn mức, lượt tải chờ chu kỳ mới. Tệp không tải tiếp được cần vừa một chu kỳ.', 'hint'));
+    general.append(create('h3', 'Hạn mức dữ liệu'), create('p', 'Nhập 0 để tắt từng giới hạn. Khi hết hạn mức chung hoặc riêng, lượt tải chờ chu kỳ mới.', 'hint'),
+      quota, usage, create('p', 'Mỗi đoạn hoặc tệp không thể tải tiếp cần có kích thước xác định và vừa một chu kỳ. Khi có hạn mức, DASH và YouTube tải lần lượt từng đoạn và tính cả phụ đề.', 'hint'));
     const categories = create('div'); categories.id = 'settings-category-rules';
     const newCategory = button('Thêm quy tắc phân loại', () => addCategory()); newCategory.id = 'settings-add-category';
     el('settings-category').closest('section').append(create('h3', 'Nhóm tùy chỉnh'),
@@ -105,10 +109,17 @@
     el('settings-total-speed').value = settings.limits.speedLimit / 1024;
     el('settings-quota-mib').value = settings.quota.maxBytes / 1048576;
     el('settings-quota-hours').value = settings.quota.hours;
-    el('settings-quota-usage').textContent = value.quota.maxBytes
-      ? 'Đã dùng ' + (value.quota.usedBytes / 1048576).toFixed(2) + ' MiB' +
+    const usage = [];
+    if (value.quota.maxBytes) usage.push('Tổng ' + (value.quota.usedBytes / 1048576).toFixed(2) + ' MiB');
+    for (const [key, title] of Object.entries(families)) {
+      const limit = settings.quota.byFamily?.[key] || 0;
+      el('settings-quota-' + key).value = limit / 1048576;
+      if (limit) usage.push(title + ' ' + ((value.quota.byFamily?.[key] || 0) / 1048576).toFixed(2) + ' MiB');
+    }
+    el('settings-quota-usage').textContent = usage.length
+      ? 'Đã dùng ' + usage.join(' · ') +
         (value.quota.resetAt ? ' · Đặt lại vào ' + new Date(value.quota.resetAt).toLocaleString('vi-VN') : ' · Bắt đầu từ lượt tải đầu tiên.')
-      : 'Hạn mức HTTP đang tắt.';
+      : 'Hạn mức dữ liệu đang tắt.';
     el('settings-site-rules').replaceChildren(); settings.limits.sites.forEach(addSite);
     el('settings-category-rules').replaceChildren(); settings.categories.rules.forEach(addCategory);
     el('settings-category').checked = settings.categories.enabled; el('settings-category-root').value = settings.categories.root;
@@ -132,7 +143,8 @@
       const executable = el('settings-scanner').value.trim();
       const settings = {
         categories: readCategories(), limits: readLimits(),
-        quota: { maxBytes: Number(el('settings-quota-mib').value) * 1048576, hours: Number(el('settings-quota-hours').value) },
+        quota: { maxBytes: Number(el('settings-quota-mib').value) * 1048576, hours: Number(el('settings-quota-hours').value),
+          byFamily: Object.fromEntries(Object.keys(families).map(key => [key, Number(el('settings-quota-' + key).value) * 1048576])) },
         scanner: { enabled: el('settings-scan').checked, executable: executable || null, args: JSON.parse(el('settings-scanner-args').value || '[]'), timeoutMs: Number(el('settings-scan-timeout').value) * 1000 },
         clipboard: { enabled: el('settings-clipboard').checked }, duplicateWarnings: el('settings-duplicates').checked
       };
@@ -148,9 +160,16 @@
     finally { el('settings-save').disabled = false; }
   }
   function ftpHint() {
-    const ftp = /^ftps?:/i.test(el('url').value.trim()) || el('media-type').value === 'ftp';
+    const scheme = /^(ftp|ftps|ftps\+implicit):/i.exec(el('url').value.trim())?.[1].toLowerCase();
+    const ftp = !!scheme || el('media-type').value === 'ftp';
     el('ftp-options').hidden = !ftp;
-    el('ftp-warning').textContent = /^ftps:/i.test(el('url').value.trim()) ? 'FTPS explicit xác minh chứng chỉ, mặc định cổng 21. Chỉ một kết nối thụ động.' : 'FTP truyền tài khoản và dữ liệu không mã hóa. Dùng FTPS nếu máy chủ hỗ trợ. Chỉ một kết nối thụ động.';
+    if (el('ftp-security')) el('ftp-security').value = scheme || 'ftp';
+    const security = scheme === 'ftps+implicit' ? 'FTPS implicit xác minh chứng chỉ ngay khi kết nối, mặc định cổng 990.'
+      : scheme === 'ftps' ? 'FTPS explicit xác minh chứng chỉ, mặc định cổng 21.'
+      : 'FTP truyền tài khoản và dữ liệu không mã hóa. Dùng FTPS nếu máy chủ hỗ trợ.';
+    el('ftp-warning').textContent = security + (el('ftp-mode')?.value === 'active'
+      ? ' Active chỉ dùng trực tiếp. Tường lửa cần cho phép máy chủ kết nối vào máy này.'
+      : ' Passive hỗ trợ cả kết nối trực tiếp và proxy.');
   }
   function bindFtp(task) {
     ftpTask = task.id; el('ftp-bind-user').value = ''; el('ftp-bind-password').value = ''; el('ftp-bind-error').hidden = true; el('ftp-bind-dialog').showModal();

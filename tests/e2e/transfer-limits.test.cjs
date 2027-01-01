@@ -38,6 +38,12 @@ test('desktop persists global/site limits and applies a custom category to new j
   await page.locator('#settings-total-speed').fill('700');
   await page.locator('#settings-quota-mib').fill('500');
   await page.locator('#settings-quota-hours').fill('3');
+  const caps = { http: '400', ftp: '200', hls: '300', external: '350' };
+  for (const [key, value] of Object.entries(caps)) {
+    const input = page.locator('#settings-quota-' + key);
+    assert.equal(await input.inputValue(), '0');
+    await input.fill(value);
+  }
   await page.locator('#settings-add-site').click();
   await page.locator('[data-limit-host]').fill('invalid/path');
   await page.locator('[data-limit-connections]').fill('3');
@@ -63,6 +69,8 @@ test('desktop persists global/site limits and applies a custom category to new j
   assert.equal(await next.locator('#settings-total-speed').inputValue(), '700');
   assert.equal(await next.locator('#settings-quota-mib').inputValue(), '500');
   assert.equal(await next.locator('#settings-quota-hours').inputValue(), '3');
+  for (const [key, value] of Object.entries(caps)) assert.equal(await next.locator('#settings-quota-' + key).inputValue(), value);
+  assert.match(await next.locator('#settings-quota-usage').textContent(), /DASH.*YouTube/);
   assert.equal(await next.locator('[data-limit-host]').inputValue(), 'school.example');
   assert.equal(await next.locator('[data-limit-connections]').inputValue(), '3');
   await next.locator('[data-settings-tab="category"]').click();

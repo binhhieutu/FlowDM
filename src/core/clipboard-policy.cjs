@@ -1,7 +1,7 @@
 'use strict';
 const { createHash } = require('node:crypto');
 const { canonicalUrl } = require('./batch-import.cjs');
-const { checkedDownloadUrl } = require('./policy.cjs');
+const { checkedDownloadUrl, isFtpProtocol } = require('./policy.cjs');
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]));
@@ -9,7 +9,7 @@ function stable(value) {
 }
 function duplicateKey(input) {
   const parsed = checkedDownloadUrl(input.url); parsed.hash = '';
-  const inferred = ['ftp:', 'ftps:'].includes(parsed.protocol) ? 'ftp' : /\.m3u8$/i.test(parsed.pathname) ? 'hls' : /\.mpd$/i.test(parsed.pathname) ? 'dash' : ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(parsed.hostname) ? 'youtube' : 'direct';
+  const inferred = isFtpProtocol(parsed.protocol) ? 'ftp' : /\.m3u8$/i.test(parsed.pathname) ? 'hls' : /\.mpd$/i.test(parsed.pathname) ? 'dash' : ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(parsed.hostname) ? 'youtube' : 'direct';
   return JSON.stringify([parsed.href, !input.mediaType || input.mediaType === 'auto' ? inferred : input.mediaType, stable(input.selection || null)]);
 }
 function findDuplicate(input, tasks) {

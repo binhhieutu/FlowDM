@@ -48,8 +48,12 @@ jobs:
           npx playwright install --with-deps chromium
       - if: runner.os == 'macOS'
         run: |
-          brew install ffmpeg aria2
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          command -v ffmpeg && command -v ffprobe || brew install ffmpeg
+          command -v aria2c || brew install aria2
           npx playwright install chromium
+          node --test tests/browser/safari.test.cjs
+          node scripts/export-safari.cjs --output "$RUNNER_TEMP/FlowDMSafariExport" --xcode
       - if: runner.os != 'Windows'
         shell: bash
         run: |
@@ -73,8 +77,6 @@ jobs:
           platform=$(node -p 'process.platform')
           if [ "$platform" = linux ]; then
             npx --no-install electron-builder --linux --dir "--$arch" --publish=never
-          else
-            npx --no-install electron-builder --mac --dir "--$arch" --publish=never
           fi
           export FLOWDM_EXECUTABLE=$(node -p "require('./scripts/native-target.cjs').nativeTarget(process.cwd(),process.platform,process.arch).executable")
           if [ "$platform" = linux ]; then
@@ -89,18 +91,14 @@ jobs:
             export CHROME_DEVEL_SANDBOX="$helper"
             xvfb-run -a node scripts/test-native.cjs --platform linux
           else
-            app="${FLOWDM_EXECUTABLE%/Contents/MacOS/FlowDM}"
-            if spctl --assess --type execute --verbose "$app"; then
-              echo 'Gatekeeper accepted this build' >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo 'Gatekeeper did not approve this unsigned build' >> "$GITHUB_STEP_SUMMARY"
-            fi
-            node scripts/test-native.cjs --platform darwin
+            npm run test:mac
           fi
       - if: always() && runner.os != 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: checks-${{ matrix.os }}
           if-no-files-found: ignore
-          path: test-results/native-*/summary.json
+          path: |
+            test-results/native-*/summary.json
+            test-results/native-*/host.json
           retention-days: 7

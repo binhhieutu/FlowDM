@@ -220,7 +220,10 @@ $('add-form').addEventListener('submit', async event => {
     if ($('filename').value.trim()) input.filename = $('filename').value.trim();
     if ($('directory').value && (!window.downloadPreferences?.settings.categories.enabled || $('directory').dataset.explicit === 'true')) input.directory = $('directory').value;
     if ($('allow-duplicate')?.checked) input.allowDuplicate = true;
-    if (/^ftps?:/i.test(input.url) && $('ftp-user')?.value) input.ftpCredentials = { user: $('ftp-user').value, password: $('ftp-password').value };
+    if (/^ftp(?:s(?:\+implicit)?)?:/i.test(input.url)) {
+      input.ftpMode = $('ftp-mode')?.value || 'passive';
+      if ($('ftp-user')?.value) input.ftpCredentials = { user: $('ftp-user').value, password: $('ftp-password').value };
+    }
     if ($('start-at').value) input.startAt = new Date($('start-at').value).toISOString();
     if (event.submitter?.id === 'download-later') input.startPaused = true;
     if ($('add-description').value.trim()) input.description = $('add-description').value.trim();

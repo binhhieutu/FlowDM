@@ -11,6 +11,7 @@ const { retryRequest, contentLength } = require('../core/http-client.cjs');
 const { checkedUrl } = require('../core/policy.cjs');
 const checkpoint = require('./external-checkpoint.cjs');
 const { pinHlsMetadata } = require('./external-metadata.cjs');
+const { createQuotaRelay } = require('./quota-relay.cjs');
 const { normalizeCatalog, validateSelection, selectionFormat } = require('./catalog.cjs');
 const { embedSubtitles } = require('./external-selection.cjs');
 const { externalResizeControl } = require('./external-control.cjs');
@@ -315,7 +316,7 @@ async function inspectMedia({ url, mediaType, signal, tools, toolArgsPrefix = []
     return normalizeCatalog(metadata, { sourceUrl: mediaType === 'youtube' ? canonical.source : checkedUrl(url).href, mediaType });
   } finally { await relay?.close(); }
 }
-async function selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, signal, selection, expectedExtension) {
+async function selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, signal, selection, expectedExtension, playlists) {
   const args = ['--ignore-config', '--no-plugin-dirs', '--no-remote-components', '--no-playlist', '--no-cache-dir', '--js-runtimes', `node:${actualTools.jsRuntime}`, '--format', selection ? [selection.videoFormatId, selection.audioFormatId].filter(Boolean).join('+') : selectedFormat(mediaType)];
   const metadata = await extractMetadata(actualTools, toolArgsPrefix, args, source, signal);
   if (selection) {
@@ -325,7 +326,7 @@ async function selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, 
     if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) throw Error('Selected format IDs do not match the extracted tracks');
     if (expectedExtension !== undefined && picked.extension !== expectedExtension) throw Error('Selected media container extension changed');
   }
-  if (mediaType === 'youtube') metadata.flowdm_hls_identity = await pinHlsMetadata(metadata, signal);
+  if (mediaType === 'youtube') metadata.flowdm_hls_identity = await pinHlsMetadata(metadata, signal, playlists);
   return metadata;
 }
 // Refresh is read-only: the manager commits the URL plus stable hash together in
@@ -354,7 +355,7 @@ async function validateExternalReplacement({ url, mediaType, checkpointDir, maxB
     return { compatible: true, checkpointSourceHash: sourceHash };
   } finally { await relay?.close(); }
 }
-async function downloadExternalOperation({ url, mediaType, headers = {}, output, signal, maxBytes, connections = DEFAULT_CONNECTIONS, speedLimit = 0, onProgress = () => {}, timeoutMs = 30 * 60 * 1000, tools, toolArgsPrefix = [], validateOutput = validateMediaOutput, checkpointDir, checkpointSourceHash, selection, expectedExtension, onControlReady = () => {} }) {
+async function downloadExternalOperation({ url, mediaType, headers = {}, output, signal, maxBytes, connections = DEFAULT_CONNECTIONS, speedLimit = 0, onProgress = () => {}, timeoutMs = 30 * 60 * 1000, tools, toolArgsPrefix = [], validateOutput = validateMediaOutput, checkpointDir, checkpointSourceHash, selection, expectedExtension, onControlReady = () => {}, quota, onCharge }) {
   if (!['dash', 'youtube'].includes(mediaType)) throw Error('External media type must be dash or youtube');
   if (typeof output !== 'string' || !path.isAbsolute(output) || !Number.isSafeInteger(maxBytes) || maxBytes < 1) throw Error('Invalid external media output or size limit');
   if (!Number.isSafeInteger(speedLimit) || speedLimit < 0 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) throw Error('Invalid external media limits');
@@ -376,17 +377,21 @@ async function downloadExternalOperation({ url, mediaType, headers = {}, output,
   const source = relay ? relay.url : youtubeSource;
   const finalSource = preflight?.finalUrl || source;
   const template = path.join(scratch, 'media.%(ext)s');
-  const nativeConnections = speedLimit ? Math.min(actualConnections, speedLimit) : actualConnections;
+  // Native checkpoints record a contiguous prefix. Avoid paying for fragments
+  // beyond a missing one if the quota runs out during a parallel transfer.
+  const nativeConnections = quota ? 1 : speedLimit ? Math.min(actualConnections, speedLimit) : actualConnections;
+  const playlists = quota ? new Map() : null;
+  let transport;
   const nativeRate = speedLimit ? Math.max(1, Math.floor(speedLimit / nativeConnections)) : 0;
   let format = selectedFormat(mediaType); let extension = 'mp4';
   let resumeState = null; let metadata; let pinnedIdentity; let reused = { downloadedBytes: 0, completedResources: 0 };
   try {
-    if (selection && !checkpointDir) metadata = await selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, signal, selection, expectedExtension);
+    if ((selection || quota) && !checkpointDir) metadata = await selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, signal, selection, expectedExtension, playlists);
     if (checkpointDir) {
       resumeState = await checkpoint.readState(scratch, sourceHash, scratchLimit);
       if (preflight && resumeState && !resumeState.manifestBaseHash && (resumeState.files.length || resumeState.downloadedBytes > 0 || resumeState.completedResources > 0)) throw Error('DASH checkpoint resource base is missing; retained fragments were preserved. Start a new task to download safely.');
       if (resumeState?.manifestBaseHash && preflight) validateDashBase(resumeState, preflight.finalUrl);
-      metadata = await selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, signal, selection, expectedExtension);
+      metadata = await selectedMetadata(actualTools, toolArgsPrefix, mediaType, source, signal, selection, expectedExtension, playlists);
       pinnedIdentity = checkpoint.identity(metadata, preflight?.manifest, selection);
       if (resumeState && resumeState.identity !== pinnedIdentity) throw Error('External media identity changed; retained fragments cannot be mixed');
       // Do not re-extract the source between validation and transfer. Only this
@@ -403,6 +408,7 @@ async function downloadExternalOperation({ url, mediaType, headers = {}, output,
       selection = picked.selection; format = picked.format; extension = picked.extension;
       if (expectedExtension !== undefined && expectedExtension !== extension) throw Error('Selected media container extension changed');
     }
+    if (quota) transport = await createQuotaRelay({ metadata, playlists, dashRelayUrl: relay?.url, finalUrl: finalSource, signal, quota, maxBytes, onCharge });
   } catch (error) { await relay?.close().catch(() => {}); if (!checkpointDir) await fs.rm(scratch,{recursive:true,force:true}).catch(()=>{}); throw error; }
   const args = [
     ...toolArgsPrefix, '--ignore-config', '--no-plugin-dirs', '--no-remote-components', '--no-playlist', '--no-overwrites', ...(checkpointDir ? ['--part', '--continue', '--keep-fragments', '--abort-on-unavailable-fragments'] : ['--no-part']), '--no-cache-dir', '--no-mtime', '--no-simulate',
@@ -412,24 +418,23 @@ async function downloadExternalOperation({ url, mediaType, headers = {}, output,
   ];
   if (selection) args.push('--remux-video', extension);
   if (mediaType === 'youtube') {
-    args.push('--match-filter', "live_status != 'is_live' & live_status != 'is_upcoming' & live_status != 'post_live'", '--downloader', `http:${actualTools.aria2c}`, '--downloader-args', aria2Arguments(actualConnections, speedLimit), '--downloader', 'dash,m3u8:native', '--concurrent-fragments', String(nativeConnections));
-  } else {
-    args.push('--downloader', 'dash,m3u8:native', '--concurrent-fragments', String(nativeConnections));
-    // yt-dlp applies limit-rate per native fragment, so divide it to retain the job-wide cap.
-    if (speedLimit) args.push('--limit-rate', String(nativeRate));
+    args.push('--match-filter', "live_status != 'is_live' & live_status != 'is_upcoming' & live_status != 'post_live'");
+    if (!quota) args.push('--downloader', `http:${actualTools.aria2c}`, '--downloader-args', aria2Arguments(actualConnections, speedLimit));
   }
-  if (mediaType === 'youtube' && speedLimit) args.push('--limit-rate', String(nativeRate));
+  if (quota) args.push('--retries', '0', '--fragment-retries', '0', '--abort-on-unavailable-fragments');
+  args.push('--downloader', 'dash,m3u8:native', '--concurrent-fragments', String(nativeConnections));
+  if (speedLimit) args.push('--limit-rate', String(nativeRate));
   args.push(metadata ? '--load-info-json' : '--batch-file', '-');
   let child; let stopReason = null; let resultPath; let stderr = Buffer.alloc(0); let stdout = Buffer.alloc(0); let stdoutTail = '';
   let timer; let sizeTimer; let scratchError = null; let checkingScratch = false; let polling = Promise.resolve();
   try {
-    onControlReady(externalResizeControl(metadata, checkpointDir));
+    onControlReady(quota ? null : externalResizeControl(metadata, checkpointDir));
     await new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(abortError());
       const networkArgs = require('../core/proxy.cjs').currentProxy() ? [...args, '--proxy', require('../core/proxy.cjs').currentProxy()] : args;
       child = spawn(actualTools.ytDlp, networkArgs, { shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], env: mediaToolEnv(actualTools) });
       child.stdin?.on('error', () => {});
-      child.stdin?.end(metadata ? JSON.stringify(metadata) : `${source}\n`);
+      child.stdin?.end(metadata ? JSON.stringify(transport?.metadata || metadata) : `${source}\n`);
       const stop = reason => { stopReason ||= reason; terminate(child); };
       const abort = () => stop('abort');
       signal?.addEventListener('abort', abort, { once: true });
@@ -463,12 +468,13 @@ async function downloadExternalOperation({ url, mediaType, headers = {}, output,
         if (stopReason === 'abort' || signal?.aborted) return reject(abortError());
         if (stopReason === 'size') return reject(scratchError || Error('External media output exceeds size limit'));
         if (stopReason === 'timeout') return reject(Error('External media tool timed out'));
+        if (transport?.failure) return reject(transport.failure);
         if (code !== 0) return reject(Object.assign(Error('External media tool failed'), { code: 'EXTERNAL_MEDIA_TOOL' })); resolve();
       });
     });
     await scratchBytes(scratch, scratchLimit);
     let produced = processOutputPath(scratch, resultPath || '');
-    if (selection?.subtitleIds.length) produced = await embedSubtitles({ metadata, selection, produced, scratch, tools: actualTools, signal, maxBytes, env: mediaToolEnv(actualTools) });
+    if (selection?.subtitleIds.length) produced = await embedSubtitles({ metadata, selection, produced, scratch, tools: actualTools, signal, maxBytes, quota, reuse: !!resumeState, env: mediaToolEnv(actualTools) });
     await validateOutput(produced, actualTools.ffmpeg, signal, selection);
     const bytes = await copyVerifiedFile(produced, output, maxBytes, signal);
     onProgress({ downloadedBytes: bytes, totalBytes: bytes });
@@ -478,6 +484,7 @@ async function downloadExternalOperation({ url, mediaType, headers = {}, output,
     if (timer) clearTimeout(timer);
     if (sizeTimer) clearInterval(sizeTimer);
     await polling;
+    await transport?.close();
     await relay?.close().catch(() => {});
     if (checkpointDir && pinnedIdentity) {
       await checkpoint.reconcileNative(scratch, scratchLimit);

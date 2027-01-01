@@ -5,7 +5,7 @@ const path = require('node:path');
 function api() { const file = path.resolve('src/tools/update-manifest.cjs'); assert.ok(require('node:fs').existsSync(file), 'Update trust policy is required'); return require(file); }
 function fixture() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519'); const payload = Buffer.from('verified update fixture');
-  const manifest = { schema: 1, version: '0.15.0', platform: 'win32', arch: 'x64', url: 'https://github.com/binhhieutu/FlowDM/releases/download/v0.15.0/FlowDM%200.15.0.exe', bytes: payload.length, sha256: crypto.createHash('sha256').update(payload).digest('hex') };
+  const manifest = { schema: 1, version: '0.15.0', platform: 'win32', arch: 'x64', url: 'https://github.com/binhhieutu/FlowDM/releases/download/v0.15.0/flowdm-0.15.0-win32-x64.exe', bytes: payload.length, sha256: crypto.createHash('sha256').update(payload).digest('hex') };
   const options = { currentVersion: '0.14.0', platform: 'win32', arch: 'x64', publicKey };
   return { payload, options, sign: patch => { const value = { ...manifest, ...patch }; return { ...value, signature: crypto.sign(null, Buffer.from(JSON.stringify(value)), privateKey).toString('base64') }; } };
 }

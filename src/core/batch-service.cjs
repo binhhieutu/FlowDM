@@ -8,6 +8,7 @@ const { previewRange, previewHtml, grabFilter } = require('./batch-sources.cjs')
 const { crawlLinks } = require('./site-grabber.cjs');
 const { GrabProjects } = require('./grab-projects.cjs');
 const { OfflineReader } = require('./offline-reader.cjs');
+const { SiteArchive } = require('./site-archive.cjs');
 function fields(input, allowed) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowed.includes(key))) throw Error('Invalid batch input');
 }
@@ -35,7 +36,7 @@ class BatchService extends EventEmitter {
   removeProject(input) { this.ready(); return this.projects.remove(input); }
   readProject(input) { this.ready(); return this.projects.read(input); }
   checkProjects() {
-    if (this.closed || !this.projects || this.job?.status === 'running' || this.manager.configuring ||
+    if (this.closed || !this.projects || this.archiving || this.job?.status === 'running' || this.manager.configuring ||
         ['countdown', 'dispatching'].includes(this.manager.powerInfo?.().status)) return;
     const projectId = this.projects.due();
     if (!projectId) return;
@@ -68,6 +69,31 @@ class BatchService extends EventEmitter {
     } finally { this.submitting = false; }
   }
   listGrabs() { return this.job ? [structuredClone(this.job)] : []; }
+  get archiving() { return !!this.archiveController; }
+  checkArchive(input) {
+    this.ready();
+    if (this.job?.id !== input.id || this.job?.status !== 'completed' || this.job.projectId ||
+        !this.job.archivePages || !this.archive) throw Error('Hãy quét thủ công lại để lưu website.');
+    if (this.manager.configuring || this.archiveRoute?.deref() !== (this.manager.proxy || undefined) ||
+        !!this.archiveRoute !== !!this.manager.proxy) throw Error('Proxy đã thay đổi. Hãy quét lại trước khi lưu.');
+  }
+  async saveArchive(input, chooseDirectory) {
+    fields(input, ['id', 'scripts']);
+    if (input.scripts !== undefined && typeof input.scripts !== 'boolean') throw Error('Tùy chọn mã nguồn không hợp lệ.');
+    this.checkArchive(input);
+    if (this.saving) throw Error('Đang lưu tệp khác.');
+    this.saving = true;
+    const controller = new AbortController();
+    this.archiveController = controller;
+    try {
+      const result = await chooseDirectory({ title: 'Chọn nơi tạo thư mục website ngoại tuyến', properties: ['openDirectory', 'createDirectory'] });
+      if (result.canceled || controller.signal.aborted) return null;
+      this.checkArchive(input);
+      const progress = count => this.emit('change', { id: input.id, archiveRequests: count });
+      this.archiveWork = this.manager.network(() => this.archive.save(result.filePaths?.[0], !!input.scripts, controller.signal, progress));
+      return await this.archiveWork;
+    } finally { this.saving = false; this.archiveController = null; this.archiveWork = null; }
+  }
   async saveOffline(input, chooseFile) {
     fields(input, ['id']);
     const current = () => {
@@ -89,7 +115,7 @@ class BatchService extends EventEmitter {
   publish() { const value = structuredClone(this.job); this.emit('change', value); return value; }
   startGrab(input) {
     this.ready();
-    if (this.job?.status === 'running' || this.projects?.running) throw Error('Site Grabber busy');
+    if (this.archiving || this.job?.status === 'running' || this.projects?.running) throw Error('Site Grabber busy');
     const projectId = input?.projectId;
     if (projectId !== undefined) {
       fields(input, ['projectId']);
@@ -103,6 +129,8 @@ class BatchService extends EventEmitter {
     const maxDepth = integer(input.maxDepth ?? 2, 0, 2, 'Depth'), maxPages = integer(input.maxPages ?? 100, 1, 100, 'Pages');
     this.controller = new AbortController();
     this.reader = projectId || seed.includes('?') ? null : new OfflineReader(seed);
+    this.archive = this.reader ? new SiteArchive(seed) : null;
+    this.archiveRoute = this.archive && this.manager.proxy ? new WeakRef(this.manager.proxy) : null;
     this.job = { id: randomUUID(), status: 'running', pages: 0, links: [], errors: [], ...(projectId ? { projectId } : {}) };
     const job = this.job, signal = this.controller.signal;
     this.worker = Promise.resolve().then(() => this.runGrab(job, { seed, maxDepth, maxPages, signal, assets: input.assets }, allowed));
@@ -112,7 +140,8 @@ class BatchService extends EventEmitter {
     const links = new Map(); let bytes = 0;
     try {
       const reader = this.reader;
-      for await (const page of this.crawl(options, reader?.add.bind(reader))) {
+      const capture = reader ? (...args) => { reader.add(...args); this.archive.add(...args); } : null;
+      for await (const page of this.crawl(options, capture)) {
         options.signal.throwIfAborted(); job.pages++;
         if (page.error) job.errors = [...job.errors, { message: safeError(page.error) }].slice(-100);
         for (const item of page.links || []) {
@@ -126,8 +155,9 @@ class BatchService extends EventEmitter {
       }
       job.status = 'completed';
       if (reader?.pages.length) job.offlinePages = reader.pages.length;
+      if (this.archive?.pages.length) job.archivePages = this.archive.pages.length;
     } catch (error) {
-      this.reader = null;
+      this.reader = this.archive = null;
       job.status = options.signal.aborted ? 'cancelled' : 'failed';
       if (!options.signal.aborted) job.error = safeError(error);
     }
@@ -143,8 +173,19 @@ class BatchService extends EventEmitter {
   async cancelGrab(input) {
     fields(input, ['id']);
     if (!this.job || input.id !== this.job.id) throw Error('Grab not found');
+    if (this.archiving) {
+      this.archiveController.abort();
+      await Promise.allSettled([this.archiveWork]);
+      return structuredClone(this.job);
+    }
     this.controller?.abort(); await this.worker; return structuredClone(this.job);
   }
-  async close() { this.closed = true; clearInterval(this.projectTimer); this.controller?.abort(); await this.worker; this.reader = null; await this.projects?.writes; }
+  async close() {
+    this.closed = true; clearInterval(this.projectTimer);
+    this.controller?.abort(); this.archiveController?.abort();
+    await Promise.allSettled([this.worker, this.archiveWork]);
+    this.reader = this.archive = null;
+    await this.projects?.writes;
+  }
 }
 module.exports = { BatchService, selectedUrls };

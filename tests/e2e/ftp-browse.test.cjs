@@ -12,10 +12,12 @@ test('desktop FTP browse checks credentials, chooses one Unicode file and downlo
   const dataDir=path.join(f.root,'state');
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>k.toUpperCase()!=='ELECTRON_RUN_AS_NODE'));
   const executablePath=process.env.FLOWDM_EXECUTABLE;
+  const coverage=process.env.FLOWDM_COVERAGE_DIR;
   const app=await _electron.launch({chromiumSandbox:true,...(executablePath?{executablePath}:{}),args:executablePath?[]:['.'],
-    env:{...env,FLOWDM_DATA_DIR:dataDir,FLOWDM_DOWNLOAD_DIR:path.join(f.root,'files')}});
+    env:{...env,FLOWDM_DATA_DIR:dataDir,FLOWDM_DOWNLOAD_DIR:path.join(f.root,'files'),...(coverage?{NODE_V8_COVERAGE:coverage}:{})}});
   try {
     const page=await app.firstWindow();page.setDefaultTimeout(5000);
+    if(coverage){await page.coverage.startJSCoverage({resetOnNavigation:false});await page.reload();}
     const el=id=>page.locator('#'+id);
     const directory=new URL('/',f.url).href;
     await el('add-button').click();await el('url').fill(directory);
@@ -52,5 +54,10 @@ test('desktop FTP browse checks credentials, chooses one Unicode file and downlo
     assert.deepEqual(await fs.readFile(second.path),f.state.body);
     assert.ok(f.commands.some(c=>c.verb==='RETR'&&c.value==='/reports/ảnh.bin'));
     assert.doesNotMatch(await fs.readFile(path.join(dataDir,'downloads.json'),'utf8'),/browse-lab-pass|student/);
+    if(coverage){
+      const raw=await page.coverage.stopJSCoverage();
+      const result=raw.map(({scriptId,url,functions})=>({scriptId,url,functions}));
+      await fs.writeFile(path.join(coverage,'coverage-ftp-browse.json'),JSON.stringify({result}));
+    }
   } finally {await app.close();}
 });

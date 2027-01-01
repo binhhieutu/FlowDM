@@ -24,7 +24,7 @@ function attributes(tag) {
   }
   return result;
 }
-function* tokenize(html) {
+function* tokenize(html, { archive = false } = {}) {
   let offset = 0;
   while (offset < html.length) {
     const start = html.indexOf('<', offset);
@@ -46,7 +46,12 @@ function* tokenize(html) {
     if (!closing && ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext'].includes(name)) {
       if (name === 'plaintext') break;
       const pattern = new RegExp('</' + name + '\\s*>', 'gi'); pattern.lastIndex = offset;
-      const close = pattern.exec(html); offset = close ? pattern.lastIndex : html.length; continue;
+      const close = pattern.exec(html);
+      if (archive && close && ['title', 'style', 'script'].includes(name)) {
+        const content = name === 'script' ? '' : html.slice(offset, Math.min(close.index, offset + 65536));
+        yield { name, attributes: attributes(raw), content };
+      }
+      offset = close ? pattern.lastIndex : html.length; continue;
     }
     yield { name, closing, attributes: closing ? {} : attributes(raw) };
   }

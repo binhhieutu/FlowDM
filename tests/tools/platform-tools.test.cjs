@@ -5,6 +5,13 @@ const path = require('node:path');
 const os = require('node:os');
 const { resolveTools, mediaToolStatus } = require('../../src/tools/media-tools.cjs');
 
+test('Finder-launched macOS receives Homebrew search paths after explicit paths', () => {
+  const { toolDirectories } = require('../../src/tools/media-tools.cjs');
+  assert.deepEqual(toolDirectories('darwin','/usr/bin:/bin'), ['/usr/bin','/bin','/opt/homebrew/bin','/usr/local/bin']);
+  assert.deepEqual(toolDirectories('linux','/usr/bin:/bin'), ['/usr/bin','/bin']);
+  assert.equal(toolDirectories('darwin','/opt/homebrew/bin').filter(s=>s==='/opt/homebrew/bin').length,1);
+});
+
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-tools-unix-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
