@@ -23,7 +23,7 @@ test('native evidence binds the exact executable, ASAR path and application vers
   const { nativeTarget, assertNativeArtifact } = require(helper);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowdm-native-binding-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  for (const [platform, arch] of [['linux', 'x64'], ['darwin', 'x64'], ['darwin', 'arm64']]) {
+  for (const [platform, arch] of [['linux', 'x64'], ['linux', 'arm64'], ['darwin', 'x64'], ['darwin', 'arm64']]) {
     const target = nativeTarget(root, platform, arch);
     await fs.mkdir(path.dirname(target.executable), { recursive: true }); await fs.writeFile(target.executable, 'app');
     await fs.mkdir(path.dirname(target.archive), { recursive: true }); await fs.writeFile(target.archive, 'archive');

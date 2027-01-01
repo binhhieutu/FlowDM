@@ -17,7 +17,7 @@ async function fixture(t, target) {
     'node_modules/basic-ftp/dist/index.js': 'exports.fixture=true;', 'node_modules/basic-ftp/LICENSE.txt': 'MIT fixture'
   };
   for (const [file, text] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true }); await fs.writeFile(path.join(root, file), text); }
-  const locations = { linux: 'linux-unpacked/resources', 'mac-x64': 'mac/FlowDM.app/Contents/Resources', 'mac-arm64': 'mac-arm64/FlowDM.app/Contents/Resources' };
+  const locations = { linux: 'linux-unpacked/resources', 'linux-arm64':'linux-arm64-unpacked/resources', 'mac-x64': 'mac/FlowDM.app/Contents/Resources', 'mac-arm64': 'mac-arm64/FlowDM.app/Contents/Resources' };
   const archive = path.join(root, 'dist', locations[target], 'app.asar');
   await fs.mkdir(path.dirname(archive), { recursive: true });
   const payload = path.join(root, 'payload'); await fs.mkdir(payload);
@@ -29,7 +29,7 @@ async function fixture(t, target) {
   return { root, archive, run };
 }
 
-for (const platform of ['linux', 'mac-x64', 'mac-arm64']) test(`verifies a standalone ${platform} archive without requiring other platforms`, async t => {
+for (const platform of ['linux', 'linux-arm64', 'mac-x64', 'mac-arm64']) test(`verifies a standalone ${platform} archive without requiring other platforms`, async t => {
   const { archive, run } = await fixture(t, platform);
   const result = run('--platform', platform);
   assert.equal(result.status, 0, result.stderr);

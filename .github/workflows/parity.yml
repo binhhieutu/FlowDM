@@ -1,0 +1,97 @@
+name: FlowDM 0.17 platform checks
+on:
+  push:
+    branches: [feat/flowdm-0.17]
+    paths-ignore: ['docs/**', '*.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flowdm-parity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest https://github.com/GyanD/codexffmpeg/releases/download/8.1/ffmpeg-8.1-full_build.7z -OutFile "$env:RUNNER_TEMP/ffmpeg.7z"
+          & 'C:\Program Files\7-Zip\7z.exe' x "$env:RUNNER_TEMP/ffmpeg.7z" "-o$env:RUNNER_TEMP/ffmpeg" '*\bin\ffmpeg.exe' '*\bin\ffprobe.exe' '*\LICENSE' -r -y
+          if ($LASTEXITCODE) { throw 'FFmpeg extraction failed' }
+          $binary = Get-ChildItem "$env:RUNNER_TEMP/ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          node scripts/prepare-media-tools.cjs $binary.FullName
+          if ($LASTEXITCODE) { throw 'Pinned tools required' }
+          npm run dist:installer
+          if ($LASTEXITCODE) { throw 'Installer packaging failed' }
+          node scripts/verify-package.cjs --platform win
+          if ($LASTEXITCODE) { throw 'Stale package' }
+          ./scripts/test-windows-ci.ps1
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg aria2 xvfb
+          npx playwright install --with-deps chromium
+      - if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg aria2
+          npx playwright install chromium
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=yt-dlp_linux
+          if [ "$RUNNER_ARCH" = ARM64 ]; then tool=yt-dlp_linux_aarch64; fi
+          if [ "$RUNNER_OS" = macOS ]; then tool=yt-dlp_macos; fi
+          mkdir -p "$RUNNER_TEMP/tools"
+          cd "$RUNNER_TEMP/tools"
+          release=https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.21
+          curl -fL --retry 2 "$release/SHA2-256SUMS" -o sums
+          curl -fL --retry 2 "$release/$tool" -o "$tool"
+          grep "  $tool$" sums | shasum -a 256 -c -
+          install -m 755 "$tool" yt-dlp
+          echo "$PWD" >> "$GITHUB_PATH"
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch=$(node -p 'process.arch')
+          platform=$(node -p 'process.platform')
+          if [ "$platform" = linux ]; then
+            npx --no-install electron-builder --linux --dir "--$arch" --publish=never
+          else
+            npx --no-install electron-builder --mac --dir "--$arch" --publish=never
+          fi
+          export FLOWDM_EXECUTABLE=$(node -p "require('./scripts/native-target.cjs').nativeTarget(process.cwd(),process.platform,process.arch).executable")
+          if [ "$platform" = linux ]; then
+            xvfb-run -a node scripts/test-native.cjs --platform linux
+          else
+            app="${FLOWDM_EXECUTABLE%/Contents/MacOS/FlowDM}"
+            if spctl --assess --type execute --verbose "$app"; then
+              echo 'Gatekeeper accepted this build' >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo 'Gatekeeper did not approve this unsigned build' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            node scripts/test-native.cjs --platform darwin
+          fi
+      - if: always() && runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: test-results/native-*/summary.json
+          retention-days: 7

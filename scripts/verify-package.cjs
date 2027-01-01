@@ -7,6 +7,7 @@ const manifest = [];
 const archives = {
   win: ['win-unpacked', 'win-unpacked/resources/app.asar'],
   linux: ['linux-unpacked', 'linux-unpacked/resources/app.asar'],
+  'linux-arm64': ['linux-arm64-unpacked', 'linux-arm64-unpacked/resources/app.asar'],
   'mac-x64': ['mac-x64', 'mac/FlowDM.app/Contents/Resources/app.asar'],
   'mac-arm64': ['mac-arm64', 'mac-arm64/FlowDM.app/Contents/Resources/app.asar']
 };
@@ -14,7 +15,7 @@ const args = process.argv.slice(2);
 const targets = [];
 for (let index = 0; index < args.length; index += 2) {
   const target = args[index + 1];
-  if (args[index] !== '--platform' || !Object.hasOwn(archives, target) || targets.includes(target)) throw new Error('Usage: --platform win|linux|mac-x64|mac-arm64 (no repeated platforms)');
+  if (args[index] !== '--platform' || !Object.hasOwn(archives, target) || targets.includes(target)) throw new Error('Usage: --platform win|linux|linux-arm64|mac-x64|mac-arm64 (no repeated platforms)');
   targets.push(target);
 }
 if (!targets.length) targets.push('win', 'linux');

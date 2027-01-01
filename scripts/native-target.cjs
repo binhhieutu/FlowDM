@@ -4,6 +4,7 @@ const path = require('node:path');
 function nativeTarget(root, platform, arch) {
   const layouts = {
     'linux-x64': ['linux', 'linux-unpacked/flowdm', 'linux-unpacked/resources/app.asar'],
+    'linux-arm64': ['linux-arm64', 'linux-arm64-unpacked/flowdm', 'linux-arm64-unpacked/resources/app.asar'],
     'darwin-x64': ['mac-x64', 'mac/FlowDM.app/Contents/MacOS/FlowDM', 'mac/FlowDM.app/Contents/Resources/app.asar'],
     'darwin-arm64': ['mac-arm64', 'mac-arm64/FlowDM.app/Contents/MacOS/FlowDM', 'mac-arm64/FlowDM.app/Contents/Resources/app.asar']
   };
